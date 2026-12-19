@@ -122,6 +122,13 @@ reported sink underruns. Every completed clip matched the verified PCM.
 Thermal equilibrium was not reached, so continuous deployment still needs
 cooling validation. The trial restored its temporary DRAM setting.
 
+The subsequent [A76 cap validation](docs/FREQUENCY.md) completed 1083.81 seconds
+of audio at a temporary 1014 MHz maximum, with a clocked software sink.
+All 1365 blocks met their deadlines with exact verified PCM and no underruns.
+The hottest zone peaked at 75.107 C. Two final stability checks passed, but
+the required three consecutive checks were not reached before the bounded
+stop. Thermal equilibrium remains unproven.
+
 ## Two channels, one stream
 
 A regular deck would play modem tones. Both tape channels carry parts of
@@ -138,7 +145,7 @@ The current virtual player reads WAV captures and models that buffer offline.
 The optional codec is [EnCodec](https://github.com/facebookresearch/encodec)
 at **3 or 6 kbit/s** for stereo music. Its 48 kHz stereo model uses future audio
 frames. The software reports actual serialized rate, segment decode time and
-startup reserve. Real-time board playback and listening checks remain unverified.
+startup reserve. Physical tape playback and listening checks remain unverified.
 
 ## What a ten-second flip costs
 

@@ -20,6 +20,22 @@ class Lease:
         self.control = None
         self.child = None
 
+    def apply(self):
+        self.path.write_text(self.value + '\n')
+        actual = self.path.read_text().strip()
+        if actual != self.value:
+            raise RuntimeError('governor readback mismatch')
+        return {'applied': self.value, 'readback': actual}
+
+    def restore(self):
+        self.path.write_text(self.original + '\n')
+        self.check_restored()
+        return {'original': self.original, 'readback': self.path.read_text().strip()}
+
+    def check_restored(self):
+        if self.path.read_text().strip() != self.original:
+            raise RuntimeError('final governor differs from original')
+
     def arm(self):
         receive, send = os.pipe()
         acknowledged, ack = os.pipe()
@@ -34,6 +50,7 @@ class Lease:
             os.close(ack)
             reason = 'owner closed lease'
             error = None
+            restored = {}
             try:
                 ready, _, _ = select.select([receive], [], [], self.seconds)
                 if ready:
@@ -46,14 +63,12 @@ class Lease:
                         pass
             finally:
                 try:
-                    self.path.write_text(self.original + '\n')
-                    if self.path.read_text().strip() != self.original:
-                        raise RuntimeError('rollback readback mismatch')
+                    restored = self.restore()
                 except Exception as failure:
                     error = type(failure).__name__
                 try:
                     print(json.dumps({'rollback': error is None, 'reason': reason,
-                                      'original': self.original, 'readback': self.path.read_text().strip(),
+                                      **restored,
                                       'error': error}), flush=True)
                 except (OSError, ValueError):
                     pass
@@ -67,11 +82,7 @@ class Lease:
             if not ready or os.read(acknowledged, 1) != b'1':
                 raise RuntimeError('rollback guardian not armed')
             print(json.dumps({'armed': True, 'seconds': self.seconds, 'original': self.original}), flush=True)
-            self.path.write_text(self.value + '\n')
-            actual = self.path.read_text().strip()
-            if actual != self.value:
-                raise RuntimeError('governor readback mismatch')
-            print(json.dumps({'applied': self.value, 'readback': actual}), flush=True)
+            print(json.dumps(self.apply()), flush=True)
         except BaseException:
             self.close()
             raise
@@ -87,8 +98,7 @@ class Lease:
             self.child = None
             if status != 0:
                 raise RuntimeError('rollback guardian failed')
-        if self.path.read_text().strip() != self.original:
-            raise RuntimeError('final governor differs from original')
+        self.check_restored()
 
 
 def profile():

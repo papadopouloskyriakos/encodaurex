@@ -78,6 +78,33 @@ def worker_stat(text):
             'start_ticks': int(fields[19])}
 
 
+def check_cpu_cap(current, baseline, cap):
+    for name in ('policy0', 'policy6'):
+        now, before = current['policies'][name], baseline['policies'][name]
+        for field in ('affected_cpus', 'scaling_governor', 'scaling_min_freq'):
+            if now[field] != before[field]:
+                raise RuntimeError('CPU policy invariant changed')
+    big = current['policies']['policy6']
+    if big['affected_cpus'] != '6 7':
+        raise RuntimeError('wrong capped CPU set')
+    minimum = int(big['scaling_min_freq'])
+    if not minimum <= int(big['scaling_max_freq']) <= cap:
+        raise RuntimeError('A76 maximum cap lost')
+    if not minimum <= int(big['scaling_cur_freq']) <= cap:
+        raise RuntimeError('A76 frequency exceeds cap')
+    if 'cpuinfo_cur_freq' in big and not minimum <= int(big['cpuinfo_cur_freq']) <= cap:
+        raise RuntimeError('A76 hardware frequency exceeds cap')
+
+
+def optional_current_frequency(path):
+    try:
+        return {'cpuinfo_cur_freq': path.read_text().strip()}
+    except FileNotFoundError:
+        return {'cpuinfo_cur_freq_access': 'not exposed'}
+    except PermissionError:
+        return {'cpuinfo_cur_freq_access': 'not readable by unprivileged monitor'}
+
+
 def telemetry(pid=None):
     result = {'policies': {}, 'devices': {}, 'tick_hz': os.sysconf('SC_CLK_TCK')}
     for path in sorted(Path('/sys/devices/system/cpu/cpufreq').glob('policy*')):
@@ -85,6 +112,7 @@ def telemetry(pid=None):
             name: (path / name).read_text().strip() for name in
             ('affected_cpus', 'scaling_governor', 'scaling_cur_freq', 'scaling_min_freq',
              'scaling_max_freq', 'stats/time_in_state')}
+        result['policies'][path.name].update(optional_current_frequency(path / 'cpuinfo_cur_freq'))
     if set(result['policies']) != {'policy0', 'policy6'}:
         raise RuntimeError('expected both CPU frequency policies')
     for path in sorted(Path('/sys/class/devfreq').glob('*')):

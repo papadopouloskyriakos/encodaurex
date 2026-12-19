@@ -214,9 +214,11 @@ def main():
     parser.add_argument('--input-sha256', required=True)
     parser.add_argument('--reference-sha256', required=True)
     parser.add_argument('--seconds', type=int, default=1320)
+    parser.add_argument('--screen', action='store_true')
     args = parser.parse_args()
-    if not 600 <= args.seconds <= 1320:
-        parser.error('duration must be 600 to 1320 seconds')
+    lower, upper = (60, 90) if args.screen else (600, 1320)
+    if not lower <= args.seconds <= upper:
+        parser.error('duration must be 600 to 1320 seconds, or 60 to 90 for explicit screening')
     with a76_worker():
         print(json.dumps(play(args)), flush=True)
 

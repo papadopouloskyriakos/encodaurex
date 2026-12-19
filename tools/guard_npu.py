@@ -11,10 +11,10 @@ import time
 from pathlib import Path
 
 try:
-    from tools.npu_telemetry import benchmark_limits, check_limits, protections, telemetry
+    from tools.npu_telemetry import benchmark_limits, check_cpu_cap, check_limits, protections, telemetry
     from tools.sustained_monitor import Equilibrium, Progress
 except ModuleNotFoundError:
-    from npu_telemetry import benchmark_limits, check_limits, protections, telemetry
+    from npu_telemetry import benchmark_limits, check_cpu_cap, check_limits, protections, telemetry
     from sustained_monitor import Equilibrium, Progress
 
 
@@ -95,6 +95,9 @@ def guarded(args):
         limits = benchmark_limits(config, args.stop)
         check_limits(initial, limits)
     baseline = telemetry() if observed else None
+    cap = getattr(args, 'max_a76_khz', None)
+    if cap is not None:
+        check_cpu_cap(baseline, baseline, cap)
     if getattr(args, 'require_dram_demand', False):
         if baseline['devices']['a020000.dmcfreq']['governor'] != 'sunxi_actmon':
             raise RuntimeError('DRAM demand lease is not active')
@@ -105,11 +108,11 @@ def guarded(args):
               "initial": initial, "irq_before": irq(), "clocks_before": clocks(),
               "origin_monotonic": started, "profile": profile, "zone_limits_c": limits,
               "protections_before": config, "telemetry_enabled": observed,
-              "telemetry_before": baseline}
+              "telemetry_before": baseline, "max_a76_khz": cap}
     peak = dict(initial)
     observed_at = 0.0
     protection_at = 0.0
-    sustained = getattr(args, 'sustained_seconds', None)
+    sustained = getattr(args, 'sustained_seconds', None) or getattr(args, 'screen_seconds', None)
 
     def reap():
         if process is not None:
@@ -147,6 +150,8 @@ def guarded(args):
             if getattr(args, 'require_dram_demand', False) and 'telemetry' in record:
                 if record['telemetry']['devices']['a020000.dmcfreq']['governor'] != 'sunxi_actmon':
                     raise RuntimeError('DRAM demand lease ended')
+            if cap is not None and 'telemetry' in record:
+                check_cpu_cap(record['telemetry'], baseline, cap)
             if config is not None and now - protection_at >= 2:
                 if protections() != config:
                     raise RuntimeError('kernel thermal protections changed')
@@ -274,6 +279,8 @@ def parse_args(argv=None):
     parser.add_argument("--cooldown", type=float, default=180)
     parser.add_argument("--timeout", type=float, default=20)
     parser.add_argument('--sustained-seconds', type=int)
+    parser.add_argument('--screen-seconds', type=int)
+    parser.add_argument('--max-a76-khz', type=int)
     parser.add_argument('--lease-deadline', type=float)
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
@@ -282,8 +289,17 @@ def parse_args(argv=None):
     args.telemetry = args.telemetry or args.require_dram_demand or args.profile == 'a733-benchmark80'
     if args.command[:1] == ["--"]:
         args.command.pop(0)
-    duration = args.sustained_seconds
-    if duration is not None and (not 600 <= duration <= 1320 or args.profile != 'a733-benchmark80'
+    if args.screen_seconds is not None and (args.sustained_seconds is not None
+                                            or not 60 <= args.screen_seconds <= 90
+                                            or args.max_a76_khz is None):
+        parser.error('screen requires an explicit A76 cap and 60 to 90 seconds')
+    if args.max_a76_khz is not None and (not 416000 < args.max_a76_khz < 2002000
+                                        or args.profile != 'a733-benchmark80'
+                                        or not args.require_dram_demand):
+        parser.error('cap monitoring requires the reviewed profile and demand lease')
+    duration = args.sustained_seconds or args.screen_seconds
+    if duration is not None and ((args.sustained_seconds is not None and not 600 <= duration <= 1320)
+                                or args.profile != 'a733-benchmark80'
                                 or not args.require_dram_demand or args.lease_deadline is None
                                 or not 0 < args.lease_deadline < float('inf')
                                 or not duration < args.timeout <= duration + 30):
