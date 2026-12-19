@@ -107,6 +107,8 @@ add checked stage-2 and stage-3 candidates with calibration and accuracy results
 The [hardware playback guide](docs/NPU-PLAYBACK.md)
 adds verified VIPLite execution and a clocked file sink. The current NPU suffix
 exceeds the 990 ms budget. Sustained playback and a thermal benefit remain unproven.
+The [thermal investigation](docs/THERMAL.md) measures a reversible idle DRAM
+profile and records the guarded partition retries, including a safety stop.
 
 ## Two channels, one stream
 

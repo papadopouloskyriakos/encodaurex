@@ -215,6 +215,11 @@ enabled without measured device evidence that concurrency would help.
 
 ## Device admission and validation outcome
 
+This section records the original untuned campaign. The later
+[thermal investigation](THERMAL.md) reports real stage-2 and stage-3
+invocations after reversible DRAM tuning, a complete but slow stage-3
+playback and a stage-2 thermal stop. INT16 remains untested on the device.
+
 Two passive admission windows each recorded 301 samples over about 601
 seconds. The hottest zone ranged from 62.806 to 64.728 C in the first window
 and from 62.868 to 65.162 C in the second. Neither reached the repeated
