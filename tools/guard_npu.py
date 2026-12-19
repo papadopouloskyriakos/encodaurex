@@ -78,6 +78,21 @@ def ready():
         time.sleep(.05)
 
 
+def finish_reason(elapsed, duration, report, continuous=False):
+    if elapsed >= duration:
+        return 'active ceiling'
+    if not continuous and report and report['equilibrium']:
+        return 'equilibrium'
+    return None
+
+
+def lease_identity(pid):
+    fields = Path('/proc', str(pid), 'stat').read_text().rsplit(')', 1)[1].split()
+    if fields[0] == 'Z':
+        raise RuntimeError('lease owner exited')
+    return fields[19]
+
+
 def guarded(args):
     initial = sensors()
     if len(initial) != 8:
@@ -112,7 +127,15 @@ def guarded(args):
     peak = dict(initial)
     observed_at = 0.0
     protection_at = 0.0
-    sustained = getattr(args, 'sustained_seconds', None) or getattr(args, 'screen_seconds', None)
+    sustained = (getattr(args, 'sustained_seconds', None) or getattr(args, 'screen_seconds', None)
+                 or getattr(args, 'validation30', False) and 1800
+                 or getattr(args, 'playback_seconds', None))
+    continuous = bool(getattr(args, 'validation30', False) or getattr(args, 'playback_seconds', None))
+    lease_pid = getattr(args, 'lease_pid', None)
+    lease_start = lease_identity(lease_pid) if lease_pid is not None else None
+    result.update(lease_pid=lease_pid, lease_start_ticks=lease_start,
+                  lease_deadline=getattr(args, 'lease_deadline', None), lease_checks=0,
+                  continuous_measurement=continuous)
 
     def reap():
         if process is not None:
@@ -139,6 +162,10 @@ def guarded(args):
             for name, value in values.items():
                 peak[name] = max(peak[name], value)
             now = time.monotonic()
+            if lease_pid is not None:
+                if lease_identity(lease_pid) != lease_start or now >= args.lease_deadline - 20:
+                    raise RuntimeError('lease lifetime lost or teardown margin exhausted')
+                result['lease_checks'] += 1
             record = {"seconds": now - started, "monotonic": now, "c": values}
             if observed and now - observed_at >= .5:
                 record['telemetry'] = telemetry(process.pid if process is not None else None)
@@ -226,8 +253,8 @@ def guarded(args):
                                 with (args.output / 'equilibrium.jsonl').open('a') as log:
                                     log.write(json.dumps(report) + '\n')
                                 print(json.dumps({'thermal_bin': report, 'worker': progress}), flush=True)
-                            if not finish_requested and ((report and report['equilibrium']) or elapsed >= sustained):
-                                reason = 'equilibrium' if report and report['equilibrium'] else 'active ceiling'
+                            reason = finish_reason(elapsed, sustained, report, continuous)
+                            if not finish_requested and reason:
                                 (args.output / 'finish').write_text(reason + '\n')
                                 result['finish_reason'] = reason
                                 result['finish_requested_monotonic'] = now
@@ -280,6 +307,9 @@ def parse_args(argv=None):
     parser.add_argument("--timeout", type=float, default=20)
     parser.add_argument('--sustained-seconds', type=int)
     parser.add_argument('--screen-seconds', type=int)
+    parser.add_argument('--validation30', action='store_true')
+    parser.add_argument('--playback-seconds', type=float)
+    parser.add_argument('--lease-pid', type=int)
     parser.add_argument('--max-a76-khz', type=int)
     parser.add_argument('--lease-deadline', type=float)
     parser.add_argument("command", nargs=argparse.REMAINDER)
@@ -297,7 +327,19 @@ def parse_args(argv=None):
                                         or args.profile != 'a733-benchmark80'
                                         or not args.require_dram_demand):
         parser.error('cap monitoring requires the reviewed profile and demand lease')
-    duration = args.sustained_seconds or args.screen_seconds
+    modes = [args.sustained_seconds is not None, args.screen_seconds is not None,
+             args.validation30, args.playback_seconds is not None]
+    if sum(modes) > 1:
+        parser.error('choose one bounded playback mode')
+    if args.validation30 and args.max_a76_khz != 1014000:
+        parser.error('validation30 requires the 1014000 kHz profile')
+    if args.playback_seconds is not None and not 0 < args.playback_seconds <= 1800:
+        parser.error('normal playback is bounded to 1800 seconds')
+    if args.lease_pid is not None and (args.lease_pid <= 1 or args.lease_deadline is None):
+        parser.error('lease monitoring requires a process and deadline')
+    if (args.validation30 or args.playback_seconds is not None) and args.lease_pid is None:
+        parser.error('profile playback requires independent lease process monitoring')
+    duration = args.sustained_seconds or args.screen_seconds or (1800 if args.validation30 else args.playback_seconds)
     if duration is not None and ((args.sustained_seconds is not None and not 600 <= duration <= 1320)
                                 or args.profile != 'a733-benchmark80'
                                 or not args.require_dram_demand or args.lease_deadline is None

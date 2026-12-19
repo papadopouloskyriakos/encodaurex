@@ -8,6 +8,19 @@ import time
 from .modem import ModemError, SAMPLE_RATE
 
 
+def audio_verdict(playout, misses=0, alsa=None):
+    reasons = []
+    if misses:
+        reasons.append('fixed playback deadlines missed')
+    if playout.get('underruns'):
+        reasons.append('software queue starvation')
+    if alsa and (alsa.get('xruns') or alsa.get('suspends')):
+        reasons.append('ALSA XRUN or suspend')
+    if alsa and (not alsa.get('drained') or not alsa.get('closed')):
+        return {'status': 'FAILED', 'reasons': reasons + ['ALSA drain or close incomplete']}
+    return {'status': 'DEGRADED' if reasons else 'COMPLETE', 'reasons': reasons}
+
+
 class ClockedSink:
     """Consume stereo s16le at 48 kHz without opening an audio device.
 

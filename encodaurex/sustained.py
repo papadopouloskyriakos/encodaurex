@@ -15,7 +15,7 @@ from pathlib import Path
 from .cpu import a76_candidates
 from .inference import Reader, pcm_bytes, stream
 from .modem import ModemError
-from .playback import ClockedSink
+from .playback import ClockedSink, audio_verdict
 
 
 NETWORK_SHA256 = '1c2e380cc218b8e9784702d20be3cd1f871e5735cb53566cd9c49d5187f8d684'
@@ -62,6 +62,12 @@ def checked(path, expected, maximum):
     if len(raw) > maximum or hashlib.sha256(raw).hexdigest() != expected:
         raise ModemError('fixture hash or size mismatch')
     return raw
+
+
+def finished(seconds, frames, elapsed, requested, validation30=False):
+    if validation30:
+        return frames >= seconds * 48000
+    return requested or elapsed >= seconds
 
 
 def play(args):
@@ -181,7 +187,7 @@ def play(args):
                     save(f'cycle-{cycles:04d}.wav', cycle_pcm)
                     last_snapshot = elapsed
                 cycles += 1
-                if stop_path.exists() or elapsed >= args.seconds:
+                if finished(args.seconds, frames, elapsed, stop_path.exists(), getattr(args, 'validation30', False)):
                     save('last.wav', cycle_pcm)
                     break
             playout = sink.close()
@@ -197,6 +203,7 @@ def play(args):
                    'stream_pcm_sha256': pcm_hash.hexdigest(), 'reference_pcm_sha256': expected_pcm,
                    'startup_reserve_seconds': .99, 'playout': playout,
                    'peak_rss_kib': resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}
+        summary.update(audio_verdict(playout, misses))
         (args.output / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
         heartbeat('complete')
         return summary
@@ -215,12 +222,18 @@ def main():
     parser.add_argument('--reference-sha256', required=True)
     parser.add_argument('--seconds', type=int, default=1320)
     parser.add_argument('--screen', action='store_true')
+    parser.add_argument('--validation30', action='store_true')
     args = parser.parse_args()
-    lower, upper = (60, 90) if args.screen else (600, 1320)
+    if args.validation30 and (args.screen or args.seconds != 1800):
+        parser.error('validation30 requires exactly 1800 seconds without screening')
+    lower, upper = (1800, 1800) if args.validation30 else ((60, 90) if args.screen else (600, 1320))
     if not lower <= args.seconds <= upper:
         parser.error('duration must be 600 to 1320 seconds, or 60 to 90 for explicit screening')
     with a76_worker():
-        print(json.dumps(play(args)), flush=True)
+        result = play(args)
+        print(json.dumps(result), flush=True)
+        if result['status'] != 'COMPLETE':
+            raise SystemExit(2)
 
 
 if __name__ == '__main__':

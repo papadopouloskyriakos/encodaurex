@@ -105,6 +105,29 @@ class NpuGuardTests(unittest.TestCase):
                 report = json.loads((args.output / 'result.json').read_text())
                 self.assertEqual(report['state'], 'STOPPED')
 
+    def test_changed_lease_identity_reaps_worker(self):
+        original_popen = subprocess.Popen
+        with tempfile.TemporaryDirectory() as temporary:
+            args = argparse.Namespace(output=Path(temporary) / 'guard', start=62, stop=80,
+                                      cooldown=1, timeout=1, command=['unused'],
+                                      lease_pid=os.getpid(), lease_deadline=guard.time.monotonic() + 100)
+            launched = []
+            identities = iter(['first'] * 4 + ['replacement'])
+            def launch(unused, **kwargs):
+                process = original_popen([sys.executable, '-c', 'import time;time.sleep(20)'], **kwargs)
+                launched.append(process)
+                return process
+            with patch.object(guard, 'sensors', return_value={f'zone{i}': 60 for i in range(8)}), \
+                    patch.object(guard.time, 'sleep'), patch.object(guard, 'clocks', return_value={}), \
+                    patch.object(guard, 'irq', return_value=0), \
+                    patch.object(guard, 'lease_identity', side_effect=lambda pid: next(identities)), \
+                    patch.object(guard.subprocess, 'Popen', side_effect=launch):
+                self.assertEqual(guard.guarded(args), 1)
+            self.assertIsNotNone(launched[0].poll())
+            report = json.loads((args.output / 'result.json').read_text())
+            self.assertIn('lease lifetime lost', report['reason'])
+            self.assertEqual(report['lease_checks'], 3)
+
 
 if __name__ == '__main__':
     unittest.main()

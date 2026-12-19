@@ -78,7 +78,7 @@ byte-verified reconstructed music WAV and a playback timing report.
   --weights "$ea_weights" --bandwidth 6 --reserve 24
 ```
 
-There is no sound playback. The 24-second reserve is an optional profile with
+This virtual demo does not play sound. The 24-second reserve is an optional profile with
 more margin than the 18-second baseline. Both passed the measured 80-second
 synthetic demo at 3 and 6 kbit/s. Longer flips can still underrun. See the
 [v2 protocol](docs/TRANSPORT-V2.md), [measured results](docs/SOFTWARE-RESULTS.md)
@@ -127,7 +127,16 @@ of audio at a temporary 1014 MHz maximum, with a clocked software sink.
 All 1365 blocks met their deadlines with exact verified PCM and no underruns.
 The hottest zone peaked at 75.107 C. Two final stability checks passed, but
 the required three consecutive checks were not reached before the bounded
-stop. Thermal equilibrium remains unproven.
+stop. That trial did not establish thermal equilibrium.
+
+The opt-in [bounded playback profile](docs/PLAYBACK.md) automates the temporary
+1014 MHz A76 cap, DRAM demand scaling, independent thermal guard and rollback.
+It accepts ordinary ECDC files and adds an explicit ALSA output option.
+No boot service or permanent configuration is installed.
+The 30-minute follow-up verified 1802.38 seconds of PCM but recorded one
+501.715 ms queue gap. Thermal stability qualified during two intervals but
+not at the final check. The guide separates those results and documents the
+host-tested optional 1.98-second startup buffer.
 
 ## Two channels, one stream
 

@@ -85,13 +85,22 @@ class CapLease(Lease):
             raise RuntimeError('invalid restored effective maximum')
 
 
-def main():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cap-khz', type=int, required=True)
     parser.add_argument('--seconds', type=int, default=1800)
-    args = parser.parse_args()
-    if not 30 <= args.seconds <= 1800:
+    parser.add_argument('--profile', choices=('bounded', 'playback30'), default='bounded')
+    args = parser.parse_args(argv)
+    if args.profile == 'playback30':
+        if args.seconds != 2700 or args.cap_khz != 1014000:
+            parser.error('playback30 requires exactly 2700 seconds and 1014000 kHz')
+    elif not 30 <= args.seconds <= 1800:
         parser.error('lease must last 30 to 1800 seconds')
+    return args
+
+
+def main():
+    args = parse_args()
     dram = profile()
     cap_path, original, minimum = policy_profile(args.cap_khz)
     lease = CapLease(dram, cap_path, original, minimum, args.cap_khz, args.seconds)
