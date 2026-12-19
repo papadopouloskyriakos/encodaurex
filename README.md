@@ -10,9 +10,9 @@ The player could save the extra ten seconds in RAM and keep playing while
 you turn the cassette over.
 
 > **Runnable software experiment.** The offline stereo WAV modem can recover
-> binary data from PCM alone and track simulated cassette speed variation.
-> The music codec, working player, board integration and tape measurements
-> are still ahead.
+> binary data from PCM alone, track speed variation and repair limited packet
+> loss. An optional real EnCodec bridge and virtual cassette player reconstruct
+> stereo music and model a tape flip. Live audio and tape measurements are ahead.
 
 [Bench plan](docs/VALIDATION.md) / [Project charter](docs/CHARTER.md) / [Brand kit](docs/brand/README.md)
 
@@ -47,29 +47,60 @@ cmp "$ea_demo_dir/recovered.bin" "$ea_demo_dir/tracked.bin"
 
 Both channels are required. This DQPSK baseline runs at **9.6 kbit/s gross**.
 Commands report payload rate using the full audio duration, including framing.
-It uses CRC-32 for error detection, with no error correction, streaming player
-or EnCodec integration. The default decoder requires exact timing and alignment.
+The original v1 format uses CRC-32 with no error correction. The default decoder
+requires exact timing and alignment.
 `--recover` acquires and tracks timing from the stereo carrier. It has passed
 synthetic captures, not real tape. The **2 x 5.79 kbit/s** target below remains a
 separate hardware experiment. See the [WAV protocol](docs/MODEM.md) and
 [timing recovery tests and limits](docs/TIMING.md).
+
+## Try packet recovery and a virtual cassette
+
+The opt-in v2 format reacquires later packets and repairs one missing data block
+per group with interleaved XOR parity. Its full-payload integrity check must pass
+before it publishes an output. Existing v1 commands and files remain supported.
+
+```sh
+python3 -m encodaurex encode --format v2 "$ea_demo_dir/recovered.bin" "$ea_demo_dir/fec.wav"
+python3 -m encodaurex impair "$ea_demo_dir/fec.wav" "$ea_demo_dir/dropout.wav" \
+  --drop both,1.2,0.1,0
+python3 -m encodaurex decode --format v2 "$ea_demo_dir/dropout.wav" "$ea_demo_dir/repaired.bin"
+cmp "$ea_demo_dir/recovered.bin" "$ea_demo_dir/repaired.bin"
+```
+
+The [virtual-player guide](docs/VIRTUAL-PLAYER.md) explains the isolated optional
+EnCodec environment and verified local weights. Once those are ready, this
+command creates original stereo audio, two impaired tape-side captures, a
+byte-verified reconstructed music WAV and a playback timing report.
+
+```sh
+"$ea_python" -m encodaurex player demo "$ea_review_dir/cassette-demo" \
+  --weights "$ea_weights" --bandwidth 6 --reserve 24
+```
+
+There is no sound playback. The 24-second reserve is an optional profile with
+more margin than the 18-second baseline. Both passed the measured 80-second
+synthetic demo at 3 and 6 kbit/s. Longer flips can still underrun. See the
+[v2 protocol](docs/TRANSPORT-V2.md), [measured results](docs/SOFTWARE-RESULTS.md)
+and commands for recording and replaying your own stereo WAVs in the guide.
 
 ## Two channels, one stream
 
 A regular deck would play modem tones. Both tape channels carry parts of
 one data stream. The decoder reconstructs the stereo music from those bits.
 
-**To record**, the proposed encoder compresses the music, packs the data into
+**To record**, the software encoder compresses the music, packs the data into
 frames with synchronization and error correction, and turns those frames into
 two audio signals for the deck's AUX input.
 
-**To play**, the Radxa Cubie A7Z captures both signals, recovers the frames, checks their
-integrity and buffers the verified data. The decoder reads from that buffer
-while the tape keeps moving.
+**To play from tape**, the proposed Radxa Cubie A7Z player would capture both
+signals, recover the frames and buffer verified data for the music decoder.
+The current virtual player reads WAV captures and models that buffer offline.
 
-Our first codec candidate is [EnCodec](https://github.com/facebookresearch/encodec)
-at **6 kbit/s** for stereo music. Its 48 kHz stereo model uses future audio
-frames, so we'll measure startup delay and listen for glitches where chunks join.
+The optional codec is [EnCodec](https://github.com/facebookresearch/encodec)
+at **3 or 6 kbit/s** for stereo music. Its 48 kHz stereo model uses future audio
+frames. The software reports actual serialized rate, segment decode time and
+startup reserve. Real-time board playback and listening checks remain unverified.
 
 ## What a ten-second flip costs
 

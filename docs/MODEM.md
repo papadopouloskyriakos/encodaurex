@@ -1,5 +1,8 @@
 # Stereo WAV reference experiment
 
+This note describes the unchanged v1 format. The incompatible opt-in
+[v2 transport](TRANSPORT-V2.md) adds packet reacquisition and erasure correction.
+
 This is a file-to-PCM-to-file modem, not a music codec or tape player. It runs
 offline on Python 3.9+ using only the standard library. The Radxa and audio
 hardware are needed later to measure the physical path and real-time capacity.
