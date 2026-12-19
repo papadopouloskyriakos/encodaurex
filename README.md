@@ -105,10 +105,14 @@ The [NPU investigation](docs/NPU-INFERENCE.md) includes a verified CPU split
 and matched vendor simulator experiments. The [partition experiments](docs/NPU-OPTIMIZATION.md)
 add checked stage-2 and stage-3 candidates with calibration and accuracy results.
 The [hardware playback guide](docs/NPU-PLAYBACK.md)
-adds verified VIPLite execution and a clocked file sink. The current NPU suffix
-exceeds the 990 ms budget. Sustained playback and a thermal benefit remain unproven.
+adds verified VIPLite execution and a clocked file sink. The original FP16
+suffix exceeds the 990 ms budget. Sustained playback and a thermal benefit remain unproven.
 The [thermal investigation](docs/THERMAL.md) measures a reversible idle DRAM
 profile and records the guarded partition retries, including a safety stop.
+The separate [80 C benchmark profile](docs/BENCHMARK80.md) retains kernel
+protection and compares all four NPU paths at both rates. One separate INT16
+6 kbit/s trial restricted to the big cores completed four full blocks in
+416 to 426 ms each with no gap. This is a short result, not a sustained claim.
 
 ## Two channels, one stream
 

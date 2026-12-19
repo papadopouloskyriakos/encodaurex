@@ -189,3 +189,5 @@ any SSH process and check private controller cleanup after errors.
 
 The [partition report](NPU-OPTIMIZATION.md) documents the candidate graphs.
 The [hardware playback report](NPU-PLAYBACK.md) retains earlier results.
+The later [benchmark-only campaign](BENCHMARK80.md) uses an explicitly
+authorized 80 C guard profile and preserves this campaign's stop record.

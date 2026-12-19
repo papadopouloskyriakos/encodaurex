@@ -11,6 +11,7 @@ import wave
 from pathlib import Path
 
 from .codec import WEIGHT_SHA256
+from .cpu import current_cpu
 from .accelerator import read_candidate
 from .inference import Decoder, Reader, pcm_bytes, stream, unpack
 from .modem import ModemError, _input, _output
@@ -85,9 +86,11 @@ class HybridDecoder:
             return output
         if self.network is None:
             raise ModemError("hybrid NPU is not active")
+        front_cpu_before = current_cpu()
         begin = time.perf_counter()
         features = self.front.run(None, {"codes": unpack(segment, books), "use_four": self.flags[books]})[0]
         middle = time.perf_counter()
+        front_cpu_after = current_cpu()
         if features.shape != (1, 512, 1, 150) or not np.isfinite(features).all():
             raise ModemError("invalid front output")
         with np.errstate(over="ignore"):
@@ -105,9 +108,11 @@ class HybridDecoder:
         if not np.isfinite(output).all():
             raise ModemError("nonfinite NPU output")
         cast_end = time.perf_counter()
+        remainder_cpu_before = current_cpu()
         if self.remainder is not None:
             output = self.remainder.run(None, {self.remainder_input: output})[0]
         remainder_end = time.perf_counter()
+        remainder_cpu_after = current_cpu()
         output = output.reshape(2, 48000)
         output *= np.float32(segment.scale)
         if not np.isfinite(output).all():
@@ -117,6 +122,9 @@ class HybridDecoder:
                             "cast_in_seconds": prepared - middle,
                             "cast_out_seconds": cast_end - returned,
                             "remainder_seconds": remainder_end - cast_end,
+                            "front_cpu_before": front_cpu_before, "front_cpu_after": front_cpu_after,
+                            "remainder_cpu_before": remainder_cpu_before,
+                            "remainder_cpu_after": remainder_cpu_after,
                             **self.network.observation}
         return output
 

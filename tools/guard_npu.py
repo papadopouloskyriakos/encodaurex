@@ -10,6 +10,11 @@ import sys
 import time
 from pathlib import Path
 
+try:
+    from tools.npu_telemetry import benchmark_limits, check_limits, protections, telemetry
+except ModuleNotFoundError:
+    from npu_telemetry import benchmark_limits, check_limits, protections, telemetry
+
 
 def parent_death(parent, sig=signal.SIGKILL):
     libc = ctypes.CDLL(None, use_errno=True)
@@ -76,13 +81,32 @@ def guarded(args):
     if len(initial) != 8:
         raise RuntimeError("expected all eight A733 thermal zones")
     keys = set(initial)
+    profile = getattr(args, 'profile', 'standard')
+    observed = getattr(args, 'telemetry', False) or profile == 'a733-benchmark80'
+    config = None
+    limits = {key: args.stop for key in keys}
+    if profile == 'a733-benchmark80':
+        model = Path('/sys/firmware/devicetree/base/model').read_bytes().rstrip(b'\0')
+        if model != b'Radxa Cubie A7Z' or os.uname().release != '6.6.98-8-aw2511':
+            raise RuntimeError('benchmark profile requires the reviewed A7Z release')
+        config = protections()
+        limits = benchmark_limits(config, args.stop)
+        check_limits(initial, limits)
+    baseline = telemetry() if observed else None
+    if getattr(args, 'require_dram_demand', False):
+        if baseline['devices']['a020000.dmcfreq']['governor'] != 'sunxi_actmon':
+            raise RuntimeError('DRAM demand lease is not active')
     args.output.mkdir(mode=0o700)
     process = None
     started = time.monotonic()
     result = {"state": "WAITING", "stop_c": args.stop, "start_c": args.start,
               "initial": initial, "irq_before": irq(), "clocks_before": clocks(),
-              "origin_monotonic": started}
+              "origin_monotonic": started, "profile": profile, "zone_limits_c": limits,
+              "protections_before": config, "telemetry_enabled": observed,
+              "telemetry_before": baseline}
     peak = dict(initial)
+    observed_at = 0.0
+    protection_at = 0.0
 
     def reap():
         if process is not None:
@@ -102,16 +126,28 @@ def guarded(args):
                 for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)}
     with (args.output / "thermal.jsonl").open("x") as trace:
         def sample(active=False):
+            nonlocal observed_at, protection_at
             values = sensors()
             if set(values) != keys:
                 raise RuntimeError("thermal sensor set changed")
             for name, value in values.items():
                 peak[name] = max(peak[name], value)
             now = time.monotonic()
-            trace.write(json.dumps({"seconds": now - started, "monotonic": now, "c": values}) + "\n")
+            record = {"seconds": now - started, "monotonic": now, "c": values}
+            if observed and now - observed_at >= .5:
+                record['telemetry'] = telemetry(process.pid if process is not None else None)
+                observed_at = now
+            trace.write(json.dumps(record) + "\n")
             trace.flush()
-            if active and max(values.values()) >= args.stop:
-                raise RuntimeError("thermal cutoff")
+            if active:
+                check_limits(values, limits)
+            if getattr(args, 'require_dram_demand', False) and 'telemetry' in record:
+                if record['telemetry']['devices']['a020000.dmcfreq']['governor'] != 'sunxi_actmon':
+                    raise RuntimeError('DRAM demand lease ended')
+            if config is not None and now - protection_at >= 2:
+                if protections() != config:
+                    raise RuntimeError('kernel thermal protections changed')
+                protection_at = now
             return values
 
         def cool(active=False):
@@ -180,6 +216,16 @@ def guarded(args):
                     peak[name] = max(peak.get(name, value), value)
             except (OSError, ValueError, RuntimeError):
                 result["final"] = None
+                result.update(state='STOPPED', final_sensor_error=True)
+                result.setdefault('reason', 'final thermal sensor read failed')
+            try:
+                result['telemetry_after'] = telemetry() if observed else None
+                result['protections_after'] = protections() if config is not None else None
+                if config is not None and result['protections_after'] != config:
+                    raise RuntimeError('kernel thermal protections changed')
+            except (OSError, ValueError, RuntimeError) as error:
+                result.update(state='STOPPED', final_telemetry_error=str(error))
+                result.setdefault('reason', str(error))
             result.update(peak=peak, irq_after=irq(), clocks_after=clocks(),
                           elapsed_seconds=time.monotonic() - started)
             (args.output / "result.json").write_text(json.dumps(result, indent=2) + "\n")
@@ -187,23 +233,34 @@ def guarded(args):
     return 0 if result["state"] == "COMPLETE" else 1
 
 
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--start", type=float, default=62)
+    parser.add_argument('--profile', choices=('standard', 'a733-benchmark80'), default='standard')
+    parser.add_argument("--stop", type=float)
+    parser.add_argument('--telemetry', action='store_true')
+    parser.add_argument('--require-dram-demand', action='store_true')
+    parser.add_argument("--cooldown", type=float, default=180)
+    parser.add_argument("--timeout", type=float, default=20)
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args(argv)
+    maximum = 80 if args.profile == 'a733-benchmark80' else 68
+    args.stop = maximum if args.stop is None else args.stop
+    args.telemetry = args.telemetry or args.require_dram_demand or args.profile == 'a733-benchmark80'
+    if args.command[:1] == ["--"]:
+        args.command.pop(0)
+    if (not args.command or not 0 < args.start <= 62 < args.stop <= maximum
+            or not 0 < args.timeout <= 30 or not 0 < args.cooldown <= 600):
+        parser.error('require a command, start at most 62 C, stop within the selected profile, timeout at most 30 s, cooldown at most 600 s')
+    return args
+
+
 def main():
     if sys.argv[1:2] == ["--child"]:
         parent_death(int(sys.argv[2]))
         os.execvp(sys.argv[4], sys.argv[4:])
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--start", type=float, default=62)
-    parser.add_argument("--stop", type=float, default=68)
-    parser.add_argument("--cooldown", type=float, default=180)
-    parser.add_argument("--timeout", type=float, default=20)
-    parser.add_argument("command", nargs=argparse.REMAINDER)
-    args = parser.parse_args()
-    if args.command[:1] == ["--"]:
-        args.command.pop(0)
-    if (not args.command or not 0 < args.start <= 62 < args.stop <= 68
-            or not 0 < args.timeout <= 30 or not 0 < args.cooldown <= 600):
-        parser.error("require a command, start at most 62 C, stop at most 68 C, timeout at most 30 s, cooldown at most 600 s")
+    args = parse_args()
     parent_death(os.getppid(), signal.SIGTERM)
     return guarded(args)
 
