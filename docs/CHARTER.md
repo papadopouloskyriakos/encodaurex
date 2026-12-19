@@ -24,3 +24,35 @@ capacity, runtime, speed and sound quality require measured evidence.
 
 Codec, modulation, framing, error correction, buffering and software stack choices
 remain open. Use the validation results to guide those decisions.
+
+## Planned deliverables
+
+### Live Tape
+
+**Planned and open.** Read cassette audio continuously in real time through
+demodulation, error correction and reordering, EnCodec decoding and audio output
+while the tape runs. Begin playback without waiting for a full recording or file.
+
+The user-selectable **Live Tape** mode, also labelled **0% additional buffering**,
+means zero deliberate startup reserve. Output starts as soon as the first
+verified, decodable audio is ready. Required packet and FEC buffering, codec
+buffering and audio-device buffering remain, so this is not zero latency.
+Retain buffered playback as an option.
+
+Candidate presets are **Low latency** at about 2 seconds, **Balanced** at about
+5 seconds and **Protected** at about 24 seconds of deliberate startup reserve.
+These are proposals to validate, not new defaults or continuity promises.
+Less reserve starts music sooner but leaves less protection against dropouts
+and side changes. Live Tape can pause during those interruptions and while
+reacquiring usable data. More reserve delays startup and may bridge interruptions,
+but it cannot guarantee gapless playback.
+
+- [ ] Evaluate lower-latency packet ordering and interleaving while retaining
+  error correction, integrity checks and correct audio order.
+- [ ] Test virtual cassette traces first, including dropouts, damaged packets
+  and side changes, with live and buffered settings.
+- [ ] Then test actual A733 cassette input with MIC ULTRA+ when available and
+  after the hardware path passes the [initial validation](VALIDATION.md).
+- [ ] Compare first-audio latency, gaps, underruns and recovery for live and
+  buffered playback. Keep hardware measurements separate from virtual results
+  and estimates before choosing presets or defaults.

@@ -151,6 +151,10 @@ two audio signals for the deck's AUX input.
 signals, recover the frames and buffer verified data for the music decoder.
 The current virtual player reads WAV captures and models that buffer offline.
 
+The planned [Live Tape deliverable](docs/CHARTER.md#live-tape) adds continuous
+cassette input with selectable startup reserve. It remains open and does not
+change the current playback defaults.
+
 The optional codec is [EnCodec](https://github.com/facebookresearch/encodec)
 at **3 or 6 kbit/s** for stereo music. Its 48 kHz stereo model uses future audio
 frames. The software reports actual serialized rate, segment decode time and
