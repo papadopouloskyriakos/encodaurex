@@ -62,6 +62,12 @@ python3 -m encodaurex calibrate "$ea_demo_dir/loopback.wav"
 python3 -m unittest discover -s tests -v
 ```
 
+Expect optional model tests to skip unless you select their local assets.
+At verified snapshot `e912746`, the dependency-free run passed 134 tests and
+skipped 18 optional tests. With the model assets, all 152 passed. Counts can
+change with the revision and host capabilities. See
+[test setup and scope](docs/VALIDATION.md#software-checks) to enable those checks.
+
 The demo verifies 4,097 deterministic bytes through a real 48 kHz, 16-bit stereo
 WAV. `encode` and `decode` also accept your own binary input and a new output
 path. Existing outputs are refused. Failed decoding leaves no recovered file.

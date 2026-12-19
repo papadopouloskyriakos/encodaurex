@@ -1,4 +1,53 @@
-# Initial validation
+# Validation
+
+## Software checks
+
+Run `python3 -m unittest discover -s tests -v` from the repository root.
+The core modem needs only the Python standard library. Neural and runtime
+parity tests are opt-in and skip when their model selections are unset.
+At verified snapshot `e9127465faf11c78359ac8ece2fe8f8995de28a5`, the
+dependency-free run passed 134 tests and skipped 18 optional tests. The
+isolated model-enabled run passed all 152. These are recorded results for
+that snapshot, not fixed expectations for future revisions or other hosts.
+
+Prepare the [reference environment and checkpoint](VIRTUAL-PLAYER.md#optional-cpu-environment),
+the [CPU ONNX export](CPU-INFERENCE.md#prepare-a-model-and-an-isolated-runtime)
+and the [host split export](NPU-INFERENCE.md#reproduce-the-host-split) using
+the public guides. Use the reference environment with its documented NumPy,
+PyTorch, EnCodec, ONNX and ONNX Runtime dependencies for the full suite.
+Keep environments, models and generated test data outside Git.
+
+| Environment variable | Local asset that enables the checks |
+| --- | --- |
+| `ENCODAUREX_TEST_WEIGHTS` | Verified 48 kHz EnCodec checkpoint file for reference codec and waveform parity |
+| `ENCODAUREX_TEST_ONNX` | CPU model directory containing `decoder.onnx` and its checked `manifest.json` |
+| `ENCODAUREX_TEST_SPLIT` | Host split directory containing `front.onnx`, `back.onnx` and its checked `manifest.json`, used together with the CPU model |
+
+The recorded run used the native CPU export and the split export with
+`--transpose conv`. After preparing those assets, select them explicitly.
+The variables below use the workspace names from the linked guides.
+
+```sh
+ENCODAUREX_TEST_WEIGHTS="$ea_weights" \
+ENCODAUREX_TEST_ONNX="$ea_review_dir/cpu-model" \
+ENCODAUREX_TEST_SPLIT="$ea_review_dir/npu-phase" \
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+  "$ea_python" -B -m unittest discover -s tests -v
+```
+
+Selecting an asset does not install dependencies or download a model. Missing
+or mismatched selected assets fail. Some checks also depend on Linux process
+features, an available `g++` compiler or the installed ALSA library. Those
+were available for the recorded full run and can cause further skips elsewhere.
+
+These are host software checks, including waveform parity, temporary files,
+mocked device interfaces and the labelled ALSA null endpoint. They do not
+exercise an NPU or a physical audio connection. The separate
+[overlay compile and merge checks](../hardware/cubie-a7z/README.md#recorded-offline-checks)
+are file-only evidence. Neither establishes MIC ULTRA+ compatibility, stereo
+cassette capture or a real tape flip. The physical sequence below remains open.
+
+## Physical bench checks
 
 Run these checks in order. Record the device models and revisions, board and audio
 driver, operating system and kernel, sample format and rate, channel routing,
