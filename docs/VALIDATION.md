@@ -1,4 +1,4 @@
-# Validation
+# Initial validation
 
 ## Software checks
 
@@ -24,8 +24,17 @@ Keep environments, models and generated test data outside Git.
 | `ENCODAUREX_TEST_SPLIT` | Host split directory containing `front.onnx`, `back.onnx` and its checked `manifest.json`, used together with the CPU model |
 
 The recorded run used the native CPU export and the split export with
-`--transpose conv`. After preparing those assets, select them explicitly.
-The variables below use the workspace names from the linked guides.
+`--transpose conv`. The first NPU guide example creates `npu-split`.
+For this test setup, create `npu-phase` in a new output directory if it is
+not already exported. This host export needs no vendor SDK or NPU.
+The variables use the workspace names from the linked guides.
+
+```sh
+"$ea_python" -m encodaurex.npu export "$ea_review_dir/npu-phase" \
+  --weights "$ea_weights" --transpose conv
+```
+
+Then select the prepared assets explicitly.
 
 ```sh
 ENCODAUREX_TEST_WEIGHTS="$ea_weights" \
