@@ -82,6 +82,10 @@ checkpoints/
 *.ckpt
 *.safetensors
 *.onnx
+*.nb
+*.nbg
+*.npy
+*.npz
 *.gguf
 
 # Caches and local environments
