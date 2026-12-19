@@ -63,6 +63,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     codec.add_argument("output", type=Path, nargs="?")
     codec.add_argument("--weights", type=Path)
     codec.add_argument("--bandwidth", type=int, choices=(3, 6), default=6)
+    cpu = commands.add_parser("cpu", help="optional bounded CPU EnCodec inference without torch")
+    cpu_commands = cpu.add_subparsers(dest="operation", required=True)
+    export = cpu_commands.add_parser("export", help="generate a new verified ONNX model directory")
+    export.add_argument("output", type=Path)
+    export.add_argument("--weights", type=Path, required=True)
+    export.add_argument("--transpose", choices=("native", "conv"), default="native")
+    infer = cpu_commands.add_parser("decode", help="stream ECDC segments to a new stereo WAV")
+    infer.add_argument("input", type=Path)
+    infer.add_argument("output", type=Path)
+    infer.add_argument("--model", type=Path, required=True)
+    infer.add_argument("--threads", type=int, choices=(1, 2), default=1)
+    infer.add_argument("--a76", action="store_true", help="temporarily select an allowed Cortex-A76 for each decoder call")
+    pipe = cpu_commands.add_parser("stream", help="write raw s16le stereo PCM to stdout, diagnostics to stderr")
+    pipe.add_argument("input", type=Path)
+    pipe.add_argument("--model", type=Path, required=True)
+    pipe.add_argument("--threads", type=int, choices=(1, 2), default=1)
+    pipe.add_argument("--a76", action="store_true", help="temporarily select an allowed Cortex-A76 for each decoder call")
+    pipe.add_argument("--pace", action="store_true", help="space actual decoder starts by at least 990 ms")
     player = commands.add_parser("player", help="offline two-side virtual cassette")
     player_commands = player.add_subparsers(dest="operation", required=True)
     for operation in ("demo", "record", "replay", "recover"):
@@ -84,6 +102,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             sub.add_argument("--capacity", type=int, default=65536)
     args = parser.parse_args(argv)
     try:
+        if args.command == "cpu":
+            if args.operation == "export":
+                from .export_codec import export_model
+                result = export_model(args.weights, args.output, args.transpose)
+            elif args.operation == "stream":
+                from .inference import decode_pipe
+                result = decode_pipe(args.input, sys.stdout.buffer, args.model, args.threads, args.a76, args.pace)
+            else:
+                from .inference import decode_file as decode_cpu
+                result = decode_cpu(args.input, args.output, args.model, args.threads, args.a76)
+            print(json.dumps(result, sort_keys=True), file=sys.stderr if args.operation == "stream" else sys.stdout)
+            return 0
         if args.command == "player":
             from .player import demo, record, recover_sides, replay
             if args.operation == "demo":
