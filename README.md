@@ -9,10 +9,38 @@ cassettes. Imagine reading 40 seconds of music from 30 seconds of tape.
 The player could save the extra ten seconds in RAM and keep playing while
 you turn the cassette over.
 
-> **Design stage.** This repository holds the design and bench plan. The first
-> working player and tape measurements are still ahead.
+> **Runnable software experiment.** The offline stereo WAV modem can recover
+> binary data from PCM alone. The music codec, working player, board integration
+> and tape measurements are still ahead.
 
 [Bench plan](docs/VALIDATION.md) / [Project charter](docs/CHARTER.md) / [Brand kit](docs/brand/README.md)
+
+## Try the offline modem
+
+No Radxa, tape deck or sound card is needed for this step. From the repository
+root, use Python 3.9 or newer. There are no extra dependencies.
+
+```sh
+ea_demo_dir=$(mktemp -d)
+python3 -m encodaurex demo "$ea_demo_dir/demo.wav"
+python3 -m encodaurex decode "$ea_demo_dir/demo.wav" "$ea_demo_dir/recovered.bin"
+python3 -m encodaurex encode "$ea_demo_dir/recovered.bin" "$ea_demo_dir/again.wav"
+cmp "$ea_demo_dir/demo.wav" "$ea_demo_dir/again.wav"
+python3 -m encodaurex calibrate "$ea_demo_dir/loopback.wav"
+python3 -m unittest discover -s tests -v
+```
+
+The demo verifies 4,097 deterministic bytes through a real 48 kHz, 16-bit stereo
+WAV. `encode` and `decode` also accept your own binary input and a new output
+path. Existing outputs are refused. Failed decoding leaves no recovered file.
+Keep generated files outside Git. No command plays sound.
+
+Both channels are required. This DQPSK baseline runs at **9.6 kbit/s gross**.
+Commands report payload rate using the full audio duration, including framing.
+It uses CRC-32 for error detection, with no error correction, streaming player
+or EnCodec integration. It requires exact timing and sample alignment and has
+not been tested through tape. The **2 x 5.79 kbit/s** target below remains a
+separate hardware experiment. See the [WAV protocol and limits](docs/MODEM.md).
 
 ## Two channels, one stream
 
