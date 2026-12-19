@@ -17,7 +17,7 @@ class ClockedSink:
     removes samples or conceals a gap. File output is not physical listening.
     """
 
-    def __init__(self, write, capacity: int = 2, start_at=None):
+    def __init__(self, write, capacity: int = 2, start_at=None, on_block=None):
         if type(capacity) is not int or not 1 <= capacity <= 4:
             raise ModemError("invalid playback queue capacity")
         if start_at is not None and (not math.isfinite(start_at) or start_at > time.monotonic() + 10):
@@ -25,6 +25,7 @@ class ClockedSink:
         self.write = write
         self.capacity = capacity
         self.start_at = start_at
+        self.on_block = on_block
         self.queue = collections.deque()
         self.condition = threading.Condition()
         self.stop = threading.Event()
@@ -47,9 +48,11 @@ class ClockedSink:
                 raise ModemError("playback sink failed") from self.error
             if self.finished or self.aborted:
                 raise ModemError("playback sink is closed")
-            self.queue.append((data, time.monotonic()))
+            enqueued = time.monotonic()
+            self.queue.append((data, enqueued))
             self.metrics["queue_peak_blocks"] = max(self.metrics["queue_peak_blocks"], len(self.queue))
             self.condition.notify_all()
+            return enqueued
 
     def _consume(self):
         deadline = None
@@ -71,11 +74,14 @@ class ClockedSink:
                     self.metrics["underruns"] += 1
                     self.metrics["gap_seconds"] += enqueued - deadline
                     deadline = enqueued
-                self.metrics["blocks"].append({"enqueued_monotonic": enqueued,
-                                               "deadline_monotonic": deadline,
-                                               "dequeued_monotonic": now,
-                                               "samples": len(data) // 4})
+                record = {"enqueued_monotonic": enqueued,
+                          "deadline_monotonic": deadline, "dequeued_monotonic": now,
+                          "samples": len(data) // 4, "sample_offset": self.metrics["samples"],
+                          "underruns": self.metrics["underruns"],
+                          "gap_seconds": self.metrics["gap_seconds"]}
+                self.metrics["blocks"].append(record)
                 self.metrics["blocks"] = self.metrics["blocks"][-64:]
+                block_late = 0.0
                 for offset in range(0, len(data), 480 * 4):
                     if self.aborted:
                         return
@@ -83,12 +89,16 @@ class ClockedSink:
                     delay = deadline - time.monotonic()
                     if delay > 0 and self.stop.wait(delay):
                         return
+                    block_late = max(block_late, time.monotonic() - deadline)
                     self.metrics["scheduler_late_seconds"] = max(
-                        self.metrics["scheduler_late_seconds"], time.monotonic() - deadline)
+                        self.metrics["scheduler_late_seconds"], block_late)
                     self.write(chunk)
                     frames = len(chunk) // 4
                     self.metrics["samples"] += frames
                     deadline += frames / SAMPLE_RATE
+                if self.on_block is not None:
+                    self.on_block(dict(record, completed_monotonic=time.monotonic(),
+                                       scheduler_late_seconds=block_late))
             if deadline is not None and not self.aborted:
                 self.stop.wait(max(0.0, deadline - time.monotonic()))
             self.metrics["end_monotonic"] = time.monotonic()

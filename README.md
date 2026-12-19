@@ -97,22 +97,30 @@ isolated dependencies, streaming and measurements.
   "$ea_review_dir/cpu-result.wav" --model "$ea_review_dir/cpu-model"
 ```
 
-Sustained real-time playback on the A7Z remains unproven. Short trials missed
-deadlines and reached thermal guards. The opt-in paced stream avoids catch-up
-bursts. It does not replace adequate cooling.
+The earlier CPU-only A7Z trials missed deadlines and reached thermal
+guards. The opt-in paced stream avoids catch-up bursts. It does not replace
+adequate cooling.
 
 The [NPU investigation](docs/NPU-INFERENCE.md) includes a verified CPU split
 and matched vendor simulator experiments. The [partition experiments](docs/NPU-OPTIMIZATION.md)
 add checked stage-2 and stage-3 candidates with calibration and accuracy results.
 The [hardware playback guide](docs/NPU-PLAYBACK.md)
 adds verified VIPLite execution and a clocked file sink. The original FP16
-suffix exceeds the 990 ms budget. Sustained playback and a thermal benefit remain unproven.
+suffix exceeds the 990 ms budget. No sustained playback or thermal benefit
+was established for that FP16 path.
 The [thermal investigation](docs/THERMAL.md) measures a reversible idle DRAM
 profile and records the guarded partition retries, including a safety stop.
 The separate [80 C benchmark profile](docs/BENCHMARK80.md) retains kernel
 protection and compares all four NPU paths at both rates. One separate INT16
 6 kbit/s trial restricted to the big cores completed four full blocks in
 416 to 426 ms each with no gap. This is a short result, not a sustained claim.
+
+The [bounded sustained trial](docs/SUSTAINED.md) then repeated that verified
+6 kbit/s music for 591.68 seconds before the CPU big idle zone reached the
+80 C project stop. All 745 produced blocks met their deadlines with no
+reported sink underruns. Every completed clip matched the verified PCM.
+Thermal equilibrium was not reached, so continuous deployment still needs
+cooling validation. The trial restored its temporary DRAM setting.
 
 ## Two channels, one stream
 

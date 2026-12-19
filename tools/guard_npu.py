@@ -12,8 +12,10 @@ from pathlib import Path
 
 try:
     from tools.npu_telemetry import benchmark_limits, check_limits, protections, telemetry
+    from tools.sustained_monitor import Equilibrium, Progress
 except ModuleNotFoundError:
     from npu_telemetry import benchmark_limits, check_limits, protections, telemetry
+    from sustained_monitor import Equilibrium, Progress
 
 
 def parent_death(parent, sig=signal.SIGKILL):
@@ -107,6 +109,7 @@ def guarded(args):
     peak = dict(initial)
     observed_at = 0.0
     protection_at = 0.0
+    sustained = getattr(args, 'sustained_seconds', None)
 
     def reap():
         if process is not None:
@@ -168,6 +171,9 @@ def guarded(args):
             env = dict(os.environ, OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1",
                        PYTHONDONTWRITEBYTECODE="1",
                        EA_READY_FILE=str(args.output / "ready"), EA_GO_FILE=str(args.output / "go"))
+            if sustained is not None:
+                env.update(EA_PROGRESS_FILE=str(args.output / 'progress.json'),
+                           EA_STOP_FILE=str(args.output / 'finish'))
             command = [sys.executable, "-B", str(Path(__file__).resolve()),
                        "--child", str(os.getpid()), "--", *args.command]
             with (args.output / "stdout.txt").open("x") as stdout, \
@@ -190,13 +196,37 @@ def guarded(args):
                 result["setup_wall_seconds"] = time.monotonic() - begin
                 result["prepared_monotonic"] = time.monotonic()
                 result["test_start"] = cool(True)
+                if sustained is not None and args.lease_deadline - time.monotonic() < args.timeout + 30:
+                    raise RuntimeError('insufficient bounded lease time for sustained test')
                 result["test_irq_before"] = irq()
                 (args.output / "go").write_text("go\n")
                 os.killpg(process.pid, signal.SIGCONT)
                 begin = time.monotonic()
                 result["test_start_monotonic"] = begin
+                watch = Progress(begin)
+                equilibrium = Equilibrium()
+                finish_requested = False
+                if sustained is not None:
+                    result['thermal_bins'] = []
                 while process.poll() is None:
-                    sample(True)
+                    values = sample(True)
+                    if sustained is not None:
+                        now = time.monotonic()
+                        progress = watch.read(args.output / 'progress.json', now)
+                        if progress and progress.get('origin_monotonic') is not None:
+                            elapsed = now - progress['origin_monotonic']
+                            report = equilibrium.add(elapsed, values)
+                            if report is not None:
+                                result['thermal_bins'].append(report)
+                                with (args.output / 'equilibrium.jsonl').open('a') as log:
+                                    log.write(json.dumps(report) + '\n')
+                                print(json.dumps({'thermal_bin': report, 'worker': progress}), flush=True)
+                            if not finish_requested and ((report and report['equilibrium']) or elapsed >= sustained):
+                                reason = 'equilibrium' if report and report['equilibrium'] else 'active ceiling'
+                                (args.output / 'finish').write_text(reason + '\n')
+                                result['finish_reason'] = reason
+                                result['finish_requested_monotonic'] = now
+                                finish_requested = True
                     if time.monotonic() - begin > args.timeout:
                         raise RuntimeError("worker timeout")
                     time.sleep(.05)
@@ -243,6 +273,8 @@ def parse_args(argv=None):
     parser.add_argument('--require-dram-demand', action='store_true')
     parser.add_argument("--cooldown", type=float, default=180)
     parser.add_argument("--timeout", type=float, default=20)
+    parser.add_argument('--sustained-seconds', type=int)
+    parser.add_argument('--lease-deadline', type=float)
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     maximum = 80 if args.profile == 'a733-benchmark80' else 68
@@ -250,8 +282,15 @@ def parse_args(argv=None):
     args.telemetry = args.telemetry or args.require_dram_demand or args.profile == 'a733-benchmark80'
     if args.command[:1] == ["--"]:
         args.command.pop(0)
+    duration = args.sustained_seconds
+    if duration is not None and (not 600 <= duration <= 1320 or args.profile != 'a733-benchmark80'
+                                or not args.require_dram_demand or args.lease_deadline is None
+                                or not 0 < args.lease_deadline < float('inf')
+                                or not duration < args.timeout <= duration + 30):
+        parser.error('sustained mode requires the reviewed profile, demand lease deadline and bounded duration')
+    limit = 30 if duration is None else duration + 30
     if (not args.command or not 0 < args.start <= 62 < args.stop <= maximum
-            or not 0 < args.timeout <= 30 or not 0 < args.cooldown <= 600):
+            or not 0 < args.timeout <= limit or not 0 < args.cooldown <= 600):
         parser.error('require a command, start at most 62 C, stop within the selected profile, timeout at most 30 s, cooldown at most 600 s')
     return args
 
