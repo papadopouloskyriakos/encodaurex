@@ -1,0 +1,23 @@
+/* EncodAurex | Digital music. Analog tape. */
+:root {
+  --ea-ink: #10212a;
+  --ea-ivory: #fff5df;
+  --ea-coral: #ef6147;
+  --ea-amber: #ffb24c;
+  --ea-mint: #69d2be;
+  --ea-sans: Arial, Helvetica, sans-serif;
+  --ea-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --ea-paper: var(--ea-ivory);
+  --ea-text: var(--ea-ink);
+  --ea-link: var(--ea-ink);
+  --ea-focus: var(--ea-ink);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ea-paper: var(--ea-ink);
+    --ea-text: var(--ea-ivory);
+    --ea-link: var(--ea-mint);
+    --ea-focus: var(--ea-amber);
+  }
+}

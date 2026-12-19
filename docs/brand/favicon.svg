@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="EncodAurex">
+  <rect width="64" height="64" rx="14" fill="#10212a"/>
+  <path fill="#ef6147" d="M12 14H29V23H8Z"/>
+  <path fill="#ffb24c" d="M9 27H20V36H5Z"/>
+  <path fill="#69d2be" d="M6 40H20V49H2Z"/>
+  <path fill="#fff5df" fill-rule="evenodd" d="M25 14H55Q61 14 60 20L53 45Q52 49 48 49H42L40 43H27L23 49H16Q10 49 12 43L19 19Q20 14 25 14ZM34 30a5.8 5.8 0 1 1-11.6 0 5.8 5.8 0 1 1 11.6 0ZM51 30a5.8 5.8 0 1 1-11.6 0 5.8 5.8 0 1 1 11.6 0Z"/>
+</svg>

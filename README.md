@@ -1,46 +1,66 @@
 # EncodAurex
 
-EncodAurex is a DIY digital music storage and playback experiment using Type I
-analog compact cassette. This repository starts with documentation only. The
-hardware combination and data path still need validation.
+![EncodAurex. Digital music. Analog tape. Two modem signals beside a Type I C60 cassette.](docs/img/banner.svg)
 
-## Signal path
+**Can you flip a cassette in the middle of a guitar solo and hear every note?**
 
-Recording compresses music into data, frames it with synchronization, integrity
-checks and error recovery, then modulates it onto the left and right audio
-channels for recording to tape.
+EncodAurex is a DIY experiment in storing digital music on ordinary Type I
+cassettes. Imagine reading 40 seconds of music from 30 seconds of tape.
+The player could save the extra ten seconds in RAM and keep playing while
+you turn the cassette over.
 
-Playback captures stereo audio, demodulates it, verifies and buffers the recovered
-compressed data, then decodes it to sound.
+> **Design stage.** This repository holds the design and bench plan. The first
+> working player and tape measurements are still ahead.
 
-## Intended bench hardware
+[Bench plan](docs/VALIDATION.md) / [Project charter](docs/CHARTER.md) / [Brand kit](docs/brand/README.md)
 
-- Toshiba AUREX AX-W10C transport.
-- Radxa Cubie A7Z with 8 GB RAM and Allwinner A733.
-- RaspiAudio MIC ULTRA+ as a proposed stereo interface.
-- 3.5 mm TRS cables.
-- RTM C60 and C90 Type I cassettes.
+## Two channels, one stream
 
-Confirm the exact device identities, driver support, actual independent stereo
-line input, recording path and playback before assuming compatibility. Verify
-channel behavior in a recording test as well as checking connectors and device
-identities.
-Start with C60 and validate C90 separately.
+A regular deck would play modem tones. Both tape channels carry parts of
+one data stream. The decoder reconstructs the stereo music from those bits.
 
-## Experimental targets
+**To record**, the proposed encoder compresses the music, packs the data into
+frames with synchronization and error correction, and turns those frames into
+two audio signals for the deck's AUX input.
 
-| Part | Target |
+**To play**, the Radxa Cubie A7Z captures both signals, recovers the frames, checks their
+integrity and buffers the verified data. The decoder reads from that buffer
+while the tape keeps moving.
+
+Our first codec candidate is [EnCodec](https://github.com/facebookresearch/encodec)
+at **6 kbit/s** for stereo music. Its 48 kHz stereo model uses future audio
+frames, so we'll measure startup delay and listen for glitches where chunks join.
+
+## What a ten-second flip costs
+
+The clock starts at the last good frame on side A and stops at the first
+usable frame on side B. That includes the leader and the time it takes the
+modem to lock on again.
+
+| Quantity | Working budget |
 | --- | --- |
-| Codec candidate | EnCodec at 6 kbit/s for stereo music |
-| Gross modem rate | 2 x 5.79 kbit/s |
-| Combined gross rate | 11.58 kbit/s before overhead |
+| Modem target | 2 x 5.79 kbit/s = **11.58 kbit/s** before overhead and losses |
+| Music consumed in 10 seconds | 6 kbit/s x 10 s = **60 kbit**, or **7.5 kB** |
+| Example recovery rate | At 8 kbit/s of verified music data, the buffer gains **2 kbit/s** |
+| Time to build that reserve | 60 kbit / 2 kbit/s = **30 seconds** of steady playback |
 
-These rates still need to be measured. Framing, integrity checks, error correction
-and losses reduce the usable data rate. Runtime, sustained throughput and sound
-quality remain to be measured.
+This example assumes a constant music rate. Real dropouts, decoder lookahead
+and longer flips need extra reserve. The test passes if the player
+makes it through the flip with no buffer underrun or audible gap.
 
-## Start here
+## On the bench
 
-Read the [project charter](docs/CHARTER.md) for scope and contribution conventions.
-Follow the [validation sequence](docs/VALIDATION.md) to check the audio path,
-measure recovery from tape and test decoding and buffering across a cassette flip.
+| Proposed hardware | First thing to verify |
+| --- | --- |
+| [Toshiba AUREX AX-W10C](https://www.aurex.jp/products/ax-w10c/) | Record distinct signals through AUX and recover both from the wired headphone output. |
+| [Radxa Cubie A7Z](https://docs.radxa.com/en/cubie/a7z) with Allwinner A733 and 8 GB RAM | Measure how fast it can recover frames and decode music at the same time. |
+| [RaspiAudio MIC ULTRA+](https://raspiaudio.com/product/ultra/) | Confirm the board revision, driver support on the Cubie and independent left and right capture on the line input. |
+| RTM Type I cassettes | Start with C60, the length Toshiba recommends. Repeat the tests separately on C90. |
+
+**Start with a cable.** With input monitoring off and levels low, loop the
+interface output back to its line input using a 3.5 mm stereo TRS cable.
+Send a tone on the left alone, then the right alone, then both. Measure how
+much leaks into the silent channel before adding the cassette transport.
+
+Follow the [validation sequence](docs/VALIDATION.md) from that first cable test
+through a full tape flip.
