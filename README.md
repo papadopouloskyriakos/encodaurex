@@ -101,6 +101,9 @@ Sustained real-time playback on the A7Z remains unproven. Short trials missed
 deadlines and reached thermal guards. The opt-in paced stream avoids catch-up
 bursts. It does not replace adequate cooling.
 
+The [NPU investigation](docs/NPU-INFERENCE.md) includes a verified CPU split
+and matched vendor simulator experiments. Board acceleration remains unproven.
+
 ## Two channels, one stream
 
 A regular deck would play modem tones. Both tape channels carry parts of
