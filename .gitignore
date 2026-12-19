@@ -69,6 +69,8 @@ recordings/
 *.aiff
 *.pcm
 *.raw
+*.ecdc
+*.bin
 
 # Model weights and checkpoints
 models/
@@ -76,6 +78,7 @@ weights/
 checkpoints/
 *.pt
 *.pth
+*.th
 *.ckpt
 *.safetensors
 *.onnx
