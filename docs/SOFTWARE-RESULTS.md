@@ -6,13 +6,17 @@ The original v1 format and its 34 regressions remain intact. The optional v2
 format is described in the [transport note](TRANSPORT-V2.md). Reproduction and
 artifact names are in the [virtual-player guide](VIRTUAL-PLAYER.md).
 
-Final local validation passed 51 standard-library tests. The additional real
+The virtual-cassette milestone passed 51 standard-library tests. The additional real
 EnCodec parity test passed separately with the isolated neural environment.
-The normal suite discovers 52 tests and skips that optional test unless a local
+That revision discovers 52 tests and skips that optional test unless a local
 checkpoint is explicitly selected. The documented v2 quickstarts and external
 audio record/replay commands were exercised with generated files. Relative
 documentation links, whitespace, Python 3.9 grammar and a scoped private-material
 scan also passed. Python 3.9 itself was not installed or executed for this work.
+
+The later [CPU inference measurements](CPU-INFERENCE.md) cover bounded ONNX
+decoding, waveform parity, paced output and guarded A7Z trials. They supersede
+no earlier result and do not establish sustained board playback.
 
 ## Packet loss and resynchronization
 

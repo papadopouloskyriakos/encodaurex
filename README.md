@@ -84,6 +84,23 @@ synthetic demo at 3 and 6 kbit/s. Longer flips can still underrun. See the
 [v2 protocol](docs/TRANSPORT-V2.md), [measured results](docs/SOFTWARE-RESULTS.md)
 and commands for recording and replaying your own stereo WAVs in the guide.
 
+## Decode with a smaller CPU runtime
+
+The optional ONNX path reads one ECDC segment at a time and writes stereo PCM
+without loading PyTorch. It preserves normalization, overlap and short tails.
+See the [CPU inference guide](docs/CPU-INFERENCE.md) for verified model export,
+isolated dependencies, streaming and measurements.
+
+```sh
+"$ea_python" -m encodaurex cpu export "$ea_review_dir/cpu-model" --weights "$ea_weights"
+"$ea_cpu_python" -m encodaurex cpu decode "$ea_review_dir/cassette-demo/recovered.ecdc" \
+  "$ea_review_dir/cpu-result.wav" --model "$ea_review_dir/cpu-model"
+```
+
+Sustained real-time playback on the A7Z remains unproven. Short trials missed
+deadlines and reached thermal guards. The opt-in paced stream avoids catch-up
+bursts. It does not replace adequate cooling.
+
 ## Two channels, one stream
 
 A regular deck would play modem tones. Both tape channels carry parts of

@@ -36,7 +36,9 @@ also pins the full SHA-256 observed for that artifact.
 ```
 
 Set `ea_weights` to that local file and `ea_python` to the environment's Python.
-Every neural command requires `--weights`. Missing packages or mismatching
+The reference neural commands require `--weights`. The optional
+[CPU inference path](CPU-INFERENCE.md) instead uses a verified exported model
+and does not load PyTorch during playback. Missing packages or mismatching
 weights fail without a substitute codec. Commands never download a model.
 The EnCodec source package 0.1.1 used here had SHA-256
 `36dde98ccfe6c51a15576476cadfcb3b35a63507b8b8555abd69889a6fba6772`.
