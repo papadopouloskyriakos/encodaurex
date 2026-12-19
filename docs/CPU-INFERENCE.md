@@ -2,8 +2,10 @@
 
 This path decodes real 48 kHz stereo EnCodec with ONNX Runtime. It needs no
 PyTorch, torchaudio or EnCodec package during playback. The original reference
-codec and v1/v2 modem commands remain available. No command opens an audio
-device. Sustained real-time operation on the tested A7Z is not established.
+codec and v1/v2 modem commands remain available. The CPU commands in this guide
+do not open an audio device. These CPU-only trials did not establish sustained
+real-time operation on the A7Z. See the later [hybrid playback profile](PLAYBACK.md)
+for the NPU path, ALSA output and its measured limitations.
 
 ## Prepare a model and an isolated runtime
 

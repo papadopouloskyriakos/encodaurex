@@ -1,5 +1,9 @@
 # Guarded NPU playback
 
+This guide records the first FP16 hardware milestone. For the later INT16
+configuration, long-run results and explicit ALSA output, see the
+[bounded playback profile](PLAYBACK.md).
+
 The optional hybrid decoder runs the real four-stage EnCodec suffix through
 VIPLite on the A733. The CPU handles the codebooks, first convolution, LSTM,
 normalization scales and overlap. Short segments use the existing CPU decoder
@@ -14,7 +18,7 @@ device, mixer or network audio service is opened by the commands below.
 
 ## Measured board result
 
-The current A733 trial used kernel 6.6.98-8-aw2511, the stock NPU driver,
+This initial A733 trial used kernel 6.6.98-8-aw2511, the stock NPU driver,
 one CPU inference thread and disabled ORT spinning. CPU placement and
 system frequency policies were left unchanged. HDMI and DisplayPort were
 disconnected. Cooling was not physically confirmed.

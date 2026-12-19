@@ -105,6 +105,9 @@ target/
 scratch/
 tmp/
 *.log
+*.dtb
+*.dtbo
+*.ko
 
 # Editors and operating systems
 .idea/

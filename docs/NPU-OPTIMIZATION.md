@@ -2,7 +2,9 @@
 
 This opt-in experiment preserves the full FP16 suffix and the existing CPU
 decoder. It adds two single-boundary partitions and a normalization lowering.
-It does not yet establish sustained 990 ms inference on the A733.
+This milestone did not establish sustained 990 ms inference on the A733.
+Later trials are recorded in the [bounded playback guide](PLAYBACK.md).
+The candidate descriptions and failed controls below remain historical evidence.
 
 ## Partitions
 
@@ -218,7 +220,9 @@ enabled without measured device evidence that concurrency would help.
 This section records the original untuned campaign. The later
 [thermal investigation](THERMAL.md) reports real stage-2 and stage-3
 invocations after reversible DRAM tuning, a complete but slow stage-3
-playback and a stage-2 thermal stop. INT16 remains untested on the device.
+playback and a stage-2 thermal stop. INT16 was still untested on the device
+at that point. The subsequent [benchmark campaign](BENCHMARK80.md) and
+[bounded playback profile](PLAYBACK.md) contain the later hardware evidence.
 
 Two passive admission windows each recorded 301 samples over about 601
 seconds. The hottest zone ranged from 62.806 to 64.728 C in the first window
@@ -227,11 +231,11 @@ and from 62.868 to 65.162 C in the second. Neither reached the repeated
 unchanged. This was idle admission expiry, not a 68 C active safety cutoff.
 The temporary board workspace was removed and the controller closed.
 
-There are no new device smoke or playback measurements for these candidates.
-Their per-block device latency, deadlines and underruns remain unmeasured.
+There were no device smoke or playback measurements in this untuned campaign.
+Its per-block device latency, deadlines and underruns were therefore unmeasured.
 The earlier full-suffix hardware result is retained in the
 [playback report](NPU-PLAYBACK.md) and is not a measurement of these splits.
-Real-time performance and thermal improvement remain unproven.
+That campaign did not prove real-time performance or thermal improvement.
 
 The final suite ran 93 tests with the optional real models and passed all
 93. The dependency-free run also completed 93 tests with 15 optional checks
@@ -239,8 +243,9 @@ skipped. Checks cover partition boundaries, normalization contracts,
 artifact tampering, signed DFP13 conversion, wrong quantization metadata,
 short tails, file safety and the existing transport regressions. The private
 runner also has offline fake-SSH tests for collection and parsing failures.
-The next hardware checkpoint is one guarded isolated stage-3 invocation,
-followed by waveform verification and the short paced player only if safe.
+The next checkpoint at that stage was a guarded isolated stage-3 invocation,
+followed by waveform verification and a short paced player. The later reports
+linked above record those checks and the remaining limits.
 
 ## Primary references
 

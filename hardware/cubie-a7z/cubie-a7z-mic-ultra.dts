@@ -1,0 +1,101 @@
+/dts-v1/;
+/plugin/;
+
+/ {
+    metadata {
+        title = "Cubie A7Z MIC ULTRA+ stereo line audio";
+        compatible = "radxa,cubie-a7z";
+        category = "audio";
+        exclusive = "twi7", "i2s0_plat", "i2s0_mach", "pinctrl_test",
+                    "PJ22", "PJ23", "PB5", "PB6", "PB7", "PB8";
+        description = "WM8960 at 0x1a with a board-local 12.288 MHz oscillator. CPU supplies BCLK and LRCLK. Stereo LINPUT3/RINPUT3 and HP_L/HP_R. Confirm the HAT revision before use. No MCLK GPIO.";
+    };
+
+};
+
+&{/} {
+    mic_ultra_mclk: mic-ultra-mclk {
+        compatible = "fixed-clock";
+        #clock-cells = <0>;
+        clock-frequency = <12288000>;
+        clock-output-names = "mic-ultra-local-mclk";
+    };
+};
+
+&pinctrl_test {
+    status = "disabled";
+};
+
+&pio {
+    mic_ultra_i2s0_sleep: mic-ultra-i2s0-sleep-pins {
+        pins = "PB5", "PB6", "PB7", "PB8";
+        function = "io_disabled";
+        allwinner,drive = <1>;
+        bias-disable;
+    };
+};
+
+&twi7 {
+    #address-cells = <1>;
+    #size-cells = <0>;
+    twi-supply = <&reg_dc1sw1>;
+    clock-frequency = <100000>;
+    pinctrl-names = "default", "sleep";
+    pinctrl-0 = <&twi7_pins_default>;
+    pinctrl-1 = <&twi7_pins_sleep>;
+    twi_drv_used = <1>;
+    status = "okay";
+
+    mic_ultra_wm8960: codec@1a {
+        compatible = "wlf,wm8960";
+        reg = <0x1a>;
+        #sound-dai-cells = <0>;
+        clocks = <&mic_ultra_mclk>;
+        clock-names = "mclk";
+        status = "okay";
+    };
+};
+
+&i2s0_plat {
+    tdm-num = <0>;
+    tx-pin = <0>;
+    tx-pin0-chmap = <0 1>;
+    rxfifo-pinmap = <0 0>;
+    rxfifo-chmap = <0 1>;
+    pinctrl-used;
+    pinctrl-names = "default", "sleep";
+    pinctrl-0 = <&i2s0_pins_b &i2s0_pins_c &i2s0_pins_d &i2s0_pins_e>;
+    pinctrl-1 = <&mic_ultra_i2s0_sleep>;
+    status = "okay";
+};
+
+&i2s0_mach {
+    soundcard-mach,name = "MIC-ULTRA-Line";
+    soundcard-mach,format = "i2s";
+    soundcard-mach,bitclock-master = <&mic_ultra_cpu>;
+    soundcard-mach,frame-master = <&mic_ultra_cpu>;
+    soundcard-mach,slot-num = <2>;
+    soundcard-mach,slot-width = <32>;
+    soundcard-mach,widgets = "Line", "Line In",
+                             "Headphone", "Headphone Out";
+    soundcard-mach,routing = "LINPUT3", "Line In",
+                             "RINPUT3", "Line In",
+                             "Headphone Out", "HP_L",
+                             "Headphone Out", "HP_R";
+    status = "okay";
+
+    mic_ultra_cpu: soundcard-mach,cpu {
+        sound-dai = <&i2s0_plat>;
+        soundcard-mach,pll-fs = <1>;
+        soundcard-mach,mclk-fs = <256>;
+    };
+
+    soundcard-mach,codec {
+        sound-dai = <&mic_ultra_wm8960>;
+        soundcard-mach,pll-fp = <12288000 12288000>;
+        soundcard-mach,pllin-mode = <1>;
+        soundcard-mach,pllin-fs = <1>;
+        soundcard-mach,pllout-mode = <0>;
+        soundcard-mach,pllout-fs = <0>;
+    };
+};

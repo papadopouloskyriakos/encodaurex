@@ -1,5 +1,9 @@
 # A733 benchmark-only thermal profile
 
+These are short comparison windows. The later
+[bounded playback profile](PLAYBACK.md) records sustained trials and ALSA
+measurements, including their failures and remaining limits.
+
 This separate campaign tests the four existing NPU paths with the vendor
 DRAM demand governor. It preserves the earlier 68 C campaign and its stop.
 The new explicit profile allows an 80 C benchmark stop on physical and CPU

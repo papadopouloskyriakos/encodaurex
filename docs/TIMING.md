@@ -158,5 +158,9 @@ a measured tape capacity or performance guarantee.
 ## Still unverified
 
 Real tape can introduce filtering, crosstalk, clipping, channel skew, dropouts
-and more difficult acquisition conditions. Those remain unverified. There is
-no FEC, dropout repair, streaming player, EnCodec integration or hardware result.
+and more difficult acquisition conditions. Those remain unverified on tape.
+The v1 path described here has no FEC or dropout repair and remains strict
+about integrity. The later opt-in [v2 transport](TRANSPORT-V2.md) adds packet
+reacquisition and FEC. The [virtual player](VIRTUAL-PLAYER.md) integrates
+EnCodec, and the [bounded A733 profile](PLAYBACK.md) has separate NPU playback
+and HDMI PCM measurements. Continuous live cassette capture remains open.

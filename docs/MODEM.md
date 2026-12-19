@@ -136,6 +136,9 @@ The original 18 tests remain the fixed-decoder control. Additional tests cover
 automatic timing recovery and an independent speed-varied capture. See the
 [timing note](TIMING.md) for reproducible settings and measured results.
 
-No FEC, streaming playback, EnCodec, dropout repair, channel crosstalk handling
-or hardware throughput is implemented or validated here. The original
-2 x 5.79 kbit/s tape target remains unmeasured.
+This v1 transport has no FEC or dropout repair. The later opt-in
+[v2 format](TRANSPORT-V2.md) adds both packet reacquisition and error correction,
+and the [virtual player](VIRTUAL-PLAYER.md) integrates EnCodec. Separate
+[A733 playback measurements](PLAYBACK.md) do not validate physical cassette
+capture or channel behavior. The original 2 x 5.79 kbit/s tape target remains
+unmeasured.

@@ -1,5 +1,9 @@
 # Bounded A76 frequency experiment
 
+This guide records cap selection and the 1083.81-second validation window.
+The subsequent [bounded playback profile](PLAYBACK.md) reports the full
+30-minute run and the gap observed with its original 990 ms reserve.
+
 This separate experiment lowers the requested maximum for the two A76
 cores while repeating the verified full INT16 DFP13 6 kbit/s decoder.
 It preserves the [previous sustained result](SUSTAINED.md) and its safety

@@ -5,6 +5,12 @@ driver, operating system and kernel, sample format and rate, channel routing,
 levels, cassette type and test duration. Mark untested items as untested. Keep raw
 audio and captures outside tracked files. Publish concise measurement summaries.
 
+The modem and virtual cassette already have [software measurements](SOFTWARE-RESULTS.md).
+The [A733 playback profile](PLAYBACK.md) has separate NPU and HDMI PCM results.
+Neither replaces the physical input checks below. The
+[MIC ULTRA+ overlay candidate](../hardware/cubie-a7z/README.md) is not installed
+and remains unvalidated on physical hardware.
+
 1. **Confirm the hardware path.** Check the exact identities and driver support of
    the intended devices. Verify that the interface captures two independent line
    input channels. Check for mono capture, duplicate channels and playback-only
@@ -18,8 +24,8 @@ audio and captures outside tracked files. Publish concise measurement summaries.
    noise, clipping, sample loss and rate stability at the intended settings. This
    exposes routing and capture faults and provides a baseline for tape tests.
 
-3. **Check framing and recovery with known data.** Once an implementation exists,
-   use a repeatable data sequence in loopback. Introduce damaged and missing
+3. **Check framing and recovery with known data.** Use the software modem with
+   a repeatable data sequence in physical loopback. Introduce damaged and missing
    sections to test synchronization, integrity checks, frame order and correction.
    Measure framing and correction overhead separately, corrected and rejected
    frames, and time to regain synchronization. Compare accepted data with the

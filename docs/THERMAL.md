@@ -1,5 +1,9 @@
 # A733 idle thermal investigation
 
+This guide preserves the initial DRAM-only campaign and its safety stop.
+For subsequent A76 caps and long playback results, see the
+[bounded playback profile](PLAYBACK.md).
+
 This is a reversible benchmark profile for the tested Cubie A7Z release.
 It is not a permanent system recommendation or a substitute for cooling.
 The original DRAM governor is restored after every trial. No CPU policy,

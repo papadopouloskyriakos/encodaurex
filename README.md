@@ -9,12 +9,43 @@ cassettes. Imagine reading 40 seconds of music from 30 seconds of tape.
 The player could save the extra ten seconds in RAM and keep playing while
 you turn the cassette over.
 
-> **Runnable software experiment.** The offline stereo WAV modem can recover
-> binary data from PCM alone, track speed variation and repair limited packet
-> loss. An optional real EnCodec bridge and virtual cassette player reconstruct
-> stereo music and model a tape flip. Live audio and tape measurements are ahead.
+> **Working software, physical tape still ahead.** The offline modem recovers
+> data from stereo PCM, tracks speed variation and repairs limited packet loss.
+> EnCodec and an A733 NPU playback path have been tested with generated music.
+> MIC ULTRA+ input, continuous Live Tape and an actual cassette flip remain open.
 
 [Bench plan](docs/VALIDATION.md) / [Project charter](docs/CHARTER.md) / [Brand kit](docs/brand/README.md)
+
+## Current status
+
+The latest [bounded playback profile](docs/PLAYBACK.md) uses real EnCodec at
+6 kbit/s and 48 kHz stereo. A76 cores run the CPU front end and short tails.
+VIPLite runs the INT16 DFP13 decoder suffix on the A733 NPU. A temporary
+1014 MHz A76 cap, DRAM demand scaling, an independent guard and a bounded
+rollback lease support the trial. Nothing is installed at boot.
+
+| Check | Observed result and limit |
+| --- | --- |
+| 30-minute clocked software playback on the A7Z | 1802.38 seconds of verified PCM, one 501.715 ms queue gap and two missed deadlines. The audio result is degraded. |
+| Thermal behavior in that run | Peak 76.464 °C. Equilibrium qualified temporarily but failed the final check. No permanent cooling solution has been validated. |
+| Larger startup reserve | The explicit 1.98-second option with three queue slots passed host tests and an offline replay of the late-block trace. It still needs sustained board validation. The default remains 990 ms with two slots. |
+| Real HDMI PCM retry | 80 seconds, zero XRUNs and a verified completed drain. No receiver was attached, so HDMI audibility remains unverified. |
+| Restoration after the HDMI retry | The guardian restored the requested settings. The controller timed out on the effective CPU ceiling. A later independent read-only check verified restoration. The original error remains part of the result. |
+| MIC ULTRA+ | Awaiting the physical HAT. The [original overlay candidate](hardware/cubie-a7z/README.md) passed offline checks but is unvalidated on hardware and not installed. |
+
+These are separate software, synthetic-capture and board measurements. They do
+not establish continuous cassette capture, listening quality or gapless tape
+playback. Models, vendor runtimes and private test media are not distributed
+in this repository.
+
+| Start here | Guide |
+| --- | --- |
+| Dependency-free byte transport | [v1 modem](docs/MODEM.md), [timing recovery](docs/TIMING.md), [v2 FEC](docs/TRANSPORT-V2.md) |
+| Music through two virtual tape sides | [Virtual player and own-audio commands](docs/VIRTUAL-PLAYER.md), [measured software results](docs/SOFTWARE-RESULTS.md) |
+| Optional CPU decoding | [ONNX export, streaming and parity](docs/CPU-INFERENCE.md) |
+| Current A733 playback | [Setup, ALSA, safeguards and results](docs/PLAYBACK.md) |
+| Hardware bring-up | [MIC ULTRA+ candidate](hardware/cubie-a7z/README.md), [bench sequence](docs/VALIDATION.md) |
+| Remaining goals | [Planned Live Tape deliverable](docs/CHARTER.md#live-tape) |
 
 ## Try the offline modem
 
@@ -34,7 +65,7 @@ python3 -m unittest discover -s tests -v
 The demo verifies 4,097 deterministic bytes through a real 48 kHz, 16-bit stereo
 WAV. `encode` and `decode` also accept your own binary input and a new output
 path. Existing outputs are refused. Failed decoding leaves no recovered file.
-Keep generated files outside Git. No command plays sound.
+Keep generated files outside Git. None of the modem commands plays sound.
 
 Try a complete capture with speed offset, wow, flutter and a shifted start.
 
@@ -97,46 +128,28 @@ isolated dependencies, streaming and measurements.
   "$ea_review_dir/cpu-result.wav" --model "$ea_review_dir/cpu-model"
 ```
 
-The earlier CPU-only A7Z trials missed deadlines and reached thermal
-guards. The opt-in paced stream avoids catch-up bursts. It does not replace
-adequate cooling.
+The earlier CPU-only A7Z trials missed deadlines and reached thermal guards.
+Pacing avoids catch-up bursts but does not replace adequate cooling. The
+current hardware path requires separately prepared, verified NPU assets and
+the explicit [playback profile](docs/PLAYBACK.md). It is not enabled by these
+offline commands.
 
-The [NPU investigation](docs/NPU-INFERENCE.md) includes a verified CPU split
-and matched vendor simulator experiments. The [partition experiments](docs/NPU-OPTIMIZATION.md)
-add checked stage-2 and stage-3 candidates with calibration and accuracy results.
-The [hardware playback guide](docs/NPU-PLAYBACK.md)
-adds verified VIPLite execution and a clocked file sink. The original FP16
-suffix exceeds the 990 ms budget. No sustained playback or thermal benefit
-was established for that FP16 path.
-The [thermal investigation](docs/THERMAL.md) measures a reversible idle DRAM
-profile and records the guarded partition retries, including a safety stop.
-The separate [80 C benchmark profile](docs/BENCHMARK80.md) retains kernel
-protection and compares all four NPU paths at both rates. One separate INT16
-6 kbit/s trial restricted to the big cores completed four full blocks in
-416 to 426 ms each with no gap. This is a short result, not a sustained claim.
+## Experiment history
 
-The [bounded sustained trial](docs/SUSTAINED.md) then repeated that verified
-6 kbit/s music for 591.68 seconds before the CPU big idle zone reached the
-80 C project stop. All 745 produced blocks met their deadlines with no
-reported sink underruns. Every completed clip matched the verified PCM.
-Thermal equilibrium was not reached, so continuous deployment still needs
-cooling validation. The trial restored its temporary DRAM setting.
+Each guide preserves its own setup, failures and measurement limits. Later
+results do not turn an earlier short trial or simulator result into sustained
+hardware evidence.
 
-The subsequent [A76 cap validation](docs/FREQUENCY.md) completed 1083.81 seconds
-of audio at a temporary 1014 MHz maximum, with a clocked software sink.
-All 1365 blocks met their deadlines with exact verified PCM and no underruns.
-The hottest zone peaked at 75.107 C. Two final stability checks passed, but
-the required three consecutive checks were not reached before the bounded
-stop. That trial did not establish thermal equilibrium.
-
-The opt-in [bounded playback profile](docs/PLAYBACK.md) automates the temporary
-1014 MHz A76 cap, DRAM demand scaling, independent thermal guard and rollback.
-It accepts ordinary ECDC files and adds an explicit ALSA output option.
-No boot service or permanent configuration is installed.
-The 30-minute follow-up verified 1802.38 seconds of PCM but recorded one
-501.715 ms queue gap. Thermal stability qualified during two intervals but
-not at the final check. The guide separates those results and documents the
-host-tested optional 1.98-second startup buffer.
+| Milestone | Evidence |
+| --- | --- |
+| CPU and matched vendor conversion | [CPU controls](docs/CPU-INFERENCE.md), [NPU compiler and replay](docs/NPU-INFERENCE.md) |
+| First real NPU playback | [FP16 hardware path](docs/NPU-PLAYBACK.md), which exceeded the 990 ms hop budget |
+| Alternate splits and precision | [Stage-2, stage-3 and INT16 experiments](docs/NPU-OPTIMIZATION.md) |
+| Idle heat and temporary tuning | [DRAM investigation](docs/THERMAL.md), including the original safety stop |
+| Four paths at both codec rates | [Bounded benchmark campaign](docs/BENCHMARK80.md) and a short INT16 NPU trial with the CPU worker pinned to A76 |
+| First sustained INT16 attempt | [591.68-second trial](docs/SUSTAINED.md), stopped by the 80 °C guard without reaching equilibrium |
+| Lower A76 ceiling | [1083.81-second cap trial](docs/FREQUENCY.md), gapless in that window but without final equilibrium |
+| Latest long playback and HDMI drain | [30-minute profile validation](docs/PLAYBACK.md), with the gap and restoration caveats above |
 
 ## Two channels, one stream
 
@@ -179,11 +192,11 @@ makes it through the flip with no buffer underrun or audible gap.
 
 ## On the bench
 
-| Proposed hardware | First thing to verify |
+| Hardware | Readiness and next check |
 | --- | --- |
 | [Toshiba AUREX AX-W10C](https://www.aurex.jp/products/ax-w10c/) | Record distinct signals through AUX and recover both from the wired headphone output. |
-| [Radxa Cubie A7Z](https://docs.radxa.com/en/cubie/a7z) with Allwinner A733 and 8 GB RAM | Measure how fast it can recover frames and decode music at the same time. |
-| [RaspiAudio MIC ULTRA+](https://raspiaudio.com/product/ultra/) | Confirm the board revision, driver support on the Cubie and independent left and right capture on the line input. |
+| [Radxa Cubie A7Z](https://docs.radxa.com/en/cubie/a7z) with Allwinner A733 and 8 GB RAM | Software modem and NPU decoder tested. Physical input, concurrent live transport and sustained larger-buffer playback remain unverified. |
+| [RaspiAudio MIC ULTRA+](https://raspiaudio.com/product/ultra/) | Awaiting delivery. Identify the exact revision and oscillator, verify wiring and driver compatibility, then test independent left and right line capture. |
 | RTM Type I cassettes | Start with C60, the length Toshiba recommends. Repeat the tests separately on C90. |
 
 **Start with a cable.** With input monitoring off and levels low, loop the
@@ -197,7 +210,7 @@ through a full tape flip.
 ## License
 
 EncodAurex's original materials are licensed under the
-[GNU General Public License version 3](LICENSE) (SPDX: `GPL-3.0-only`).
+[GNU General Public License version 3](LICENSE) (SPDX `GPL-3.0-only`).
 
 This license does not apply to third-party software, hardware, linked
 dependencies or model weights, which remain subject to their own terms.

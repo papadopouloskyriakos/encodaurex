@@ -1,5 +1,9 @@
 # Sustained INT16 playback experiment
 
+This guide preserves the first sustained attempt and its 80 °C safety stop.
+The later [frequency experiment](FREQUENCY.md) and
+[30-minute playback profile](PLAYBACK.md) use a lower A76 ceiling.
+
 This opt-in experiment repeats the verified 3.97-second 6 kbit/s stereo
 fixture through the full INT16 DFP13 NPU graph. It uses one warmed model,
 one bounded clocked sink and one 990 ms startup reserve for the entire run.

@@ -1,6 +1,6 @@
 # Measured software results
 
-These are synthetic software observations. They do not establish cassette
+These are virtual-cassette observations and early codec controls. They do not establish cassette
 performance, MIC ULTRA+ compatibility, live playout or sustained board capacity.
 The original v1 format and its 34 regressions remain intact. The optional v2
 format is described in the [transport note](TRANSPORT-V2.md). Reproduction and
@@ -16,7 +16,8 @@ scan also passed. Python 3.9 itself was not installed or executed for this work.
 
 The later [CPU inference measurements](CPU-INFERENCE.md) cover bounded ONNX
 decoding, waveform parity, paced output and guarded A7Z trials. They supersede
-no earlier result and do not establish sustained board playback.
+no earlier result. The subsequent [bounded hybrid playback profile](PLAYBACK.md)
+records longer board trials, their timing gaps and thermal limits separately.
 
 ## Packet loss and resynchronization
 
