@@ -102,7 +102,9 @@ deadlines and reached thermal guards. The opt-in paced stream avoids catch-up
 bursts. It does not replace adequate cooling.
 
 The [NPU investigation](docs/NPU-INFERENCE.md) includes a verified CPU split
-and matched vendor simulator experiments. Board acceleration remains unproven.
+and matched vendor simulator experiments. The [hardware playback guide](docs/NPU-PLAYBACK.md)
+adds verified VIPLite execution and a clocked file sink. The current NPU suffix
+exceeds the 990 ms budget. Sustained playback and a thermal benefit remain unproven.
 
 ## Two channels, one stream
 

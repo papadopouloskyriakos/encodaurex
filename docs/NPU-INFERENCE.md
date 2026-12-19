@@ -1,5 +1,9 @@
 # A733 NPU investigation
 
+This note records the simulator milestone. The later
+[hardware playback study](NPU-PLAYBACK.md) verifies real VIPLite execution
+and reports the current latency and thermal limits.
+
 This is a private development experiment with real EnCodec weights. The working
 CPU decoder remains the playback path. Export, a CPU proxy, vendor compilation,
 simulator execution and board execution are separate checks. None alone proves
