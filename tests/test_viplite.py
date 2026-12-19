@@ -83,6 +83,49 @@ class FakeLibrary:
 
 
 class VIPTests(unittest.TestCase):
+    def test_explicit_int16_output_checks_fractional_bits(self):
+        class Fixed(FakeLibrary):
+            fraction = 13
+            def vip_query_input(self, handle, index, prop, output):
+                if prop == 3:
+                    C.cast(output, C.POINTER(C.c_uint32))[0] = 1
+                    return 0
+                return super().vip_query_input(handle, index, prop, output)
+            def vip_query_output(self, handle, index, prop, output):
+                if prop in (0, 3, 4):
+                    C.cast(output, C.POINTER(C.c_int32))[0] = {0: 1, 3: 5, 4: self.fraction}[prop]
+                    return 0
+                return super().vip_query_input(handle, index, prop, output)
+            def vip_create_buffer(self, params, size, output):
+                if self.memory:
+                    self.output_fraction = params._obj.quant_data.fixed_point_pos
+                return super().vip_create_buffer(params, size, output)
+            def vip_run_network(self, handle):
+                C.memmove(self.memory[1], struct.pack("<4h", -32768, -1, 0, 32767), 8)
+                return 0
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / "fixed.nb"
+            data = b"VPMN" + struct.pack("<II", 0x20000, TARGET)
+            path.write_bytes(data)
+            digest = hashlib.sha256(data).hexdigest()
+            for fraction in (13, 12):
+                fake = Fixed()
+                fake.fraction = fraction
+                with patch("encodaurex.viplite.load_library", return_value=fake):
+                    if fraction == 12:
+                        with self.assertRaisesRegex(ModemError, "fixed-point"):
+                            Network(root, path, digest, (4, 1, 1, 1), (4, 1, 1, 1), output_dfp=13)
+                    else:
+                        with Network(root, path, digest, (4, 1, 1, 1), (4, 1, 1, 1), output_dfp=13) as net:
+                            self.assertEqual(net.run(bytes(8)), struct.pack("<4h", -32768, -1, 0, 32767))
+                            self.assertEqual(fake.output_fraction, 13)
+            for bad in (12, True, 13.0):
+                with patch("encodaurex.viplite.load_library") as load:
+                    with self.assertRaises(ModemError):
+                        Network(root, path, digest, output_dfp=bad)
+                    load.assert_not_called()
+
     def test_exact_v2_abi_and_magic(self):
         self.assertEqual(C.sizeof(BufferParams), 48)
         self.assertEqual(C.sizeof(Profile), 8)
@@ -142,6 +185,11 @@ class VIPTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaisesRegex(RuntimeError, "through tools/guard_npu.py"):
                 GUARD.ready()
+        with patch.object(GUARD, "sensors", return_value={"cpu": 60}), \
+                patch.object(GUARD.subprocess, "Popen") as launch:
+            with self.assertRaisesRegex(RuntimeError, "eight"):
+                GUARD.guarded(argparse.Namespace())
+            launch.assert_not_called()
 
     def test_guard_kills_worker_on_sensor_error(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -160,7 +208,7 @@ class VIPTests(unittest.TestCase):
                 count += 1
                 if count > 4:
                     raise OSError("sensor lost")
-                return {"cpu": 60}
+                return {f"zone{i}": 60 for i in range(8)}
             with patch.object(GUARD, "sensors", side_effect=sensor), \
                     patch.object(GUARD.time, "sleep"), \
                     patch.object(GUARD, "clocks", return_value={}), \

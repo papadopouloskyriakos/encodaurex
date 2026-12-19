@@ -25,7 +25,7 @@ FULL_SHA256 = "37f2ef224030336a19328b4c642ba79c0b6e184243310e1498886ed09364937b"
 
 
 class Quantization(C.Union):
-    _fields_ = [("words", C.c_uint32 * 2)]
+    _fields_ = [("words", C.c_uint32 * 2), ("fixed_point_pos", C.c_int32)]
 
 
 class BufferParams(C.Structure):
@@ -105,10 +105,11 @@ class Network:
 
     def __init__(self, library: Path, nbg: Path, digest: str,
                  input_shape=(150, 1, 512, 1), output_shape=(48000, 1, 2, 1),
-                 data_format: int = 1, timeout_ms: int = 3000):
+                 data_format: int = 1, timeout_ms: int = 3000, output_dfp: int = None):
         data = checked_bytes(nbg, digest)
         check_nbg(data)
         if (data_format not in (0, 1) or not 1 <= timeout_ms <= 5000
+                or (output_dfp is not None and (type(output_dfp) is not int or output_dfp != 13 or data_format != 1))
                 or any(len(s) != 4 or any(type(n) is not int or n < 1 for n in s)
                        or math.prod(s) > 2_000_000 for s in (input_shape, output_shape))):
             raise ModemError("invalid bounded VIPLite interface")
@@ -143,6 +144,9 @@ class Network:
             timeout = C.c_uint32(timeout_ms)
             self.call("set_network", self.net, 68, C.byref(timeout))
             for kind, shape in (("input", input_shape), ("output", output_shape)):
+                dfp = output_dfp if kind == "output" else None
+                expected_format = 5 if dfp is not None else data_format
+                expected_quant = 1 if dfp is not None else 0
                 params = BufferParams()
                 for prop, field in ((1, "num_of_dims"), (3, "data_format"), (0, "quant_format")):
                     self.call("query_" + kind, self.net, 0, prop,
@@ -150,12 +154,17 @@ class Network:
                 if params.num_of_dims != 4:
                     raise ModemError("unexpected NPU tensor rank")
                 self.call("query_" + kind, self.net, 0, 2, params.sizes)
-                if (tuple(params.sizes[:4]) != tuple(shape) or params.data_format != data_format
-                        or params.quant_format != 0):
+                if (tuple(params.sizes[:4]) != tuple(shape) or params.data_format != expected_format
+                        or params.quant_format != expected_quant):
                     raise ModemError("unexpected NPU tensor shape, type or quantization")
+                if dfp is not None:
+                    self.call("query_" + kind, self.net, 0, 4,
+                              C.byref(params, BufferParams.quant_data.offset))
+                    if params.quant_data.fixed_point_pos != dfp:
+                        raise ModemError("unexpected NPU fixed-point position")
                 handle = C.c_void_p()
                 self.call("create_buffer", C.byref(params), C.sizeof(params), C.byref(handle))
-                entry = [handle, None, math.prod(shape) * (4 if data_format == 0 else 2)]
+                entry = [handle, None, math.prod(shape) * (4 if expected_format == 0 else 2)]
                 self.buffers.append(entry)
                 if self.library.vip_get_buffer_size(handle) < entry[2]:
                     raise ModemError("NPU buffer is undersized")
@@ -169,6 +178,7 @@ class Network:
             self.settings = {"api_version": hex(version), "target": hex(caps[0]),
                              "nbg_sha256": digest, "input_shape_whcn": list(input_shape),
                              "output_shape_whcn": list(output_shape), "format": data_format,
+                             "output_dfp": output_dfp,
                              "setup_seconds": time.perf_counter() - begin, "cpu_fallback": False}
         except BaseException:
             self.close()

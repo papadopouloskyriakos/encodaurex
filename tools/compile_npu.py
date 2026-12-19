@@ -113,7 +113,7 @@ int main(int argc, char** argv) {
 
 
 def lower(source: Path, destination: Path, precision: str = "float16",
-          decompose_elu: bool = True, prefix: str = "") -> dict:
+          decompose_elu: bool = True, prefix: str = "", native_norm: bool = False) -> dict:
     import numpy as np
     import onnx
     from onnx import numpy_helper
@@ -143,6 +143,13 @@ def lower(source: Path, destination: Path, precision: str = "float16",
         model.graph.node.extend(nodes)
         del model.graph.output[:]
         model.graph.output.append(outputs[prefix])
+    fused = 0
+    if native_norm:
+        if __package__:
+            from tools.npu_graph import fuse_normalization
+        else:
+            from npu_graph import fuse_normalization
+        model, fused = fuse_normalization(model)
     shapes = {}
     for value in [*model.graph.input, *model.graph.value_info, *model.graph.output]:
         dims = [d.dim_value for d in value.type.tensor_type.shape.dim]
@@ -164,7 +171,7 @@ def lower(source: Path, destination: Path, precision: str = "float16",
     def array(items):
         return "std::array<uint32_t," + str(len(items)) + ">{" + ",".join(map(str, items)) + "}"
 
-    def tensor(name, attribute="TRANSIENT", transpose=False):
+    def tensor(name, attribute="TRANSIENT", transpose=False, force_float32=False):
         if name in used:
             return names[name]
         used.add(name)
@@ -176,11 +183,12 @@ def lower(source: Path, destination: Path, precision: str = "float16",
             if transpose:
                 data = data.transpose(1, 0, 2, 3)
             shape = list(data.shape) or [1]
-            raw = data.astype(numpy_type).tobytes()
+            raw = data.astype("<f4" if force_float32 else numpy_type).tobytes()
+            tensor_dtype = "FLOAT32" if force_float32 else dtype
             filename = variable + ".bin"
             binaries[filename] = raw
             generated.append(f'  auto {variable}_data = read_file("{filename}", {len(raw)});')
-            generated.append(f'  auto {variable} = graph->CreateTensor({{tim::vx::DataType::{dtype}, '
+            generated.append(f'  auto {variable} = graph->CreateTensor({{tim::vx::DataType::{tensor_dtype}, '
                              f'{values(shape[::-1])}, tim::vx::TensorAttribute::CONSTANT}}, {variable}_data.data());')
         else:
             shape = shapes[name]
@@ -215,6 +223,9 @@ def lower(source: Path, destination: Path, precision: str = "float16",
             else:
                 op = "Conv2d"
                 arguments = f'tim::vx::PadType::VALID, {array(stride)}, {array([1,1])}'
+        elif op == "EAGroupNorm":
+            arguments = str(float(attributes["epsilon"])) + "f"
+            tensor(inputs[1], force_float32=True)
         elif op == "ReduceMean":
             rank = len(shapes[inputs[0]])
             axes = [rank - 1 - x for x in attributes["axes"]]
@@ -293,6 +304,24 @@ def lower(source: Path, destination: Path, precision: str = "float16",
                "ops/reshape", "ops/instancenormalization", "ops/transpose"]
     program = '#include <cstdint>\n#include <fstream>\n#include <iostream>\n#include <stdexcept>\n#include <vector>\n'
     program += "".join(f'#include "tim/vx/{h}.h"\n' for h in headers)
+    if fused:
+        program += '''#include "builtin_op_impl.h"
+#include "vsi_nn_pub.h"
+namespace tim { namespace vx { namespace ops {
+class EAGroupNorm : public BuiltinOp {
+  float epsilon_;
+ public:
+  EAGroupNorm(Graph* graph, float epsilon)
+      : BuiltinOp(graph, VSI_NN_OP_GROUP_NORM, 3, 1, DataLayout::WHCN), epsilon_(epsilon) {
+    impl()->node()->nn_param.groupnorm.eps = epsilon;
+    impl()->node()->nn_param.groupnorm.group_num = 1;
+  }
+  std::shared_ptr<Operation> Clone(std::shared_ptr<Graph>& graph) const override {
+    return graph->CreateOperation<EAGroupNorm>(epsilon_);
+  }
+};
+}}}
+'''
     program += CPP_SAVE
     program += '''
 std::vector<char> read_file(const char* path, size_t size) {
@@ -345,6 +374,7 @@ int main(int argc, char** argv) {
               "source_sha256": hashlib.sha256(raw).hexdigest(),
               "input_bytes": input_bytes, "output_bytes": output_bytes,
               "decompose_elu": decompose_elu, "prefix": prefix or None,
+              "native_group_normalizations": fused,
               "input_shape": shapes[input_name], "output_shape": shapes[output_name],
               "status": "source generated, not compiled or hardware validated"}
     (destination / "lowering.json").write_text(json.dumps(result, indent=2) + "\n")
@@ -358,5 +388,6 @@ if __name__ == "__main__":
     parser.add_argument("--precision", choices=("float16", "float32"), default="float16")
     parser.add_argument("--native-elu", action="store_true")
     parser.add_argument("--prefix", default="", help="stop at this exact inferred tensor name")
+    parser.add_argument("--native-norm", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(lower(args.graph, args.output, args.precision, not args.native_elu, args.prefix)))
+    print(json.dumps(lower(args.graph, args.output, args.precision, not args.native_elu, args.prefix, args.native_norm)))

@@ -73,6 +73,8 @@ def ready():
 
 def guarded(args):
     initial = sensors()
+    if len(initial) != 8:
+        raise RuntimeError("expected all eight A733 thermal zones")
     keys = set(initial)
     args.output.mkdir(mode=0o700)
     process = None
