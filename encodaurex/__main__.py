@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 from .modem import SAMPLE_RATE, ModemError, calibrate_file, decode_file, demo_file, encode_file
+from .speed import Speed, simulate_file
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -20,10 +21,28 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         command = commands.add_parser(name, help=f"{name} a local file; refuse existing output")
         command.add_argument("input", type=Path)
         command.add_argument("output", type=Path)
+        if name == "decode":
+            command.add_argument("--recover", action="store_true", help="acquire and track symbol timing")
+    simulator = commands.add_parser("simulate", help="write a complete speed-varied PCM capture")
+    simulator.add_argument("input", type=Path)
+    simulator.add_argument("output", type=Path)
+    units = {"offset": "constant speed offset in percent, positive is faster",
+             "wow": "peak wow depth in percent", "flutter": "peak flutter depth in percent",
+             "wow_hz": "wow cycles per second", "flutter_hz": "flutter cycles per second",
+             "wow_phase": "initial wow phase in degrees", "flutter_phase": "initial flutter phase in degrees"}
+    for name, default in vars(Speed()).items():
+        simulator.add_argument("--" + name.replace("_", "-"), type=float, default=default,
+                               help=f"{units[name]} (default {default})")
+    simulator.add_argument("--lead", type=float, default=0.0, help="leading silence in seconds")
     calibration = commands.add_parser("calibrate", help="write left, right, then both test tones")
     calibration.add_argument("output", type=Path)
     args = parser.parse_args(argv)
     try:
+        if args.command == "simulate":
+            speed = Speed(**{name: getattr(args, name) for name in vars(Speed())})
+            frames = simulate_file(args.input, args.output, speed, args.lead)
+            print(f"Wrote {frames} frames, {frames / SAMPLE_RATE:.6f} s of simulated PCM. No playback.")
+            return 0
         if args.command == "calibrate":
             frames = calibrate_file(args.output)
             print(f"Wrote {frames / SAMPLE_RATE:.3f} s calibration WAV: "
@@ -36,7 +55,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             stats = encode_file(args.input, args.output)
             label = "Encoded"
         else:
-            stats = decode_file(args.input, args.output)
+            stats = decode_file(args.input, args.output, args.recover)
             label = "Recovered and CRC-checked"
         rate = "payload" if args.command == "encode" else "net verified payload"
         print(f"{label}: {stats.payload_bytes} bytes; {stats.audio_frames} audio frames; "

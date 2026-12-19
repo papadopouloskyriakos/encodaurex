@@ -28,11 +28,12 @@ For each symbol, sample `n` from 0 through 19 follows this formula.
 round(8192 * cos(2 * pi * 4800 * n / 48000 + phase))
 ```
 
-The two channels transmit their packets simultaneously. Each decoder correlates
+The two channels transmit their packets simultaneously. The fixed decoder correlates
 20 samples against cosine and negative sine, then picks the nearest quadrant
 of the phase change from the previous symbol. Carrier amplitude below 64 sample
-units is rejected. There is no pulse shaping, filtering, adaptive equalizer,
-sample-rate conversion, timing recovery or search for a shifted packet start.
+units is rejected. There is no pulse shaping, filtering or adaptive equalizer.
+The default decoder still requires exact timing. The optional
+[timing recovery path](TIMING.md) shares the same version 1 packet parser.
 
 ## Framing, version 1
 
@@ -66,13 +67,14 @@ and length zero. Its body on both channels is an eight-byte unsigned big-endian
 total payload length followed by a four-byte unsigned big-endian CRC-32 of the
 entire reconstructed payload. An empty file has only this end packet, sequence
 zero, total zero and payload CRC zero. Both end records must agree with the
-decoded bytes. EOF before the end packet, extra PCM after it, packet gaps,
+decoded bytes. EOF before the end packet, unexpected PCM after it, packet gaps,
 repeats, channel swaps and duplicate channels are rejected. This also detects
 the loss of complete final packets even if the WAV header has been repaired.
 
-There are no guard intervals, leading silence or trailing silence. The WAV
-container size must match the file, and the PCM must contain whole symbols.
-Every decoding decision comes from PCM. There is no filename convention,
+The encoder adds no guard intervals, leading silence or trailing silence.
+The WAV container size must match the file. The fixed decoder requires whole,
+aligned symbols. Recovery allows the bounded lead and tail described in the
+timing note. Every decoding decision comes from PCM. There is no filename convention,
 embedded original, sidecar or dependency on the encoder process.
 
 ## Rate and file safety
@@ -91,7 +93,8 @@ the total audio duration.
 ```
 
 All reference symbols, preambles, headers, padding, CRCs and the end packet count
-toward duration. The RIFF header is not audio. Empty input reports zero payload
+toward duration. With recovery, the capture's speed change, lead and tail also
+count toward duration. The RIFF header is not audio. Empty input reports zero payload
 rate. Encoding reports the encoded payload rate. Decoding checks CRCs, and the
 demo additionally compares exact bytes. Processing wall time is a separate host
 measurement, not the audio duration or a prediction for the Radxa.
@@ -126,6 +129,10 @@ and calibration routing. A reproducible impairment test halves the PCM gain
 and adds uniform integer noise from -200 to +200 using seed 7331. It must still
 recover all 8,193 bytes exactly. This is one software test at unchanged timing.
 
-No FEC, streaming playback, EnCodec, clock drift, wow/flutter, tape dropouts,
-carrier acquisition, channel crosstalk or hardware throughput is implemented or
-validated here. The original 2 x 5.79 kbit/s tape target remains unmeasured.
+The original 18 tests remain the fixed-decoder control. Additional tests cover
+automatic timing recovery and an independent speed-varied capture. See the
+[timing note](TIMING.md) for reproducible settings and measured results.
+
+No FEC, streaming playback, EnCodec, dropout repair, channel crosstalk handling
+or hardware throughput is implemented or validated here. The original
+2 x 5.79 kbit/s tape target remains unmeasured.

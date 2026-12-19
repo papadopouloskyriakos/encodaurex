@@ -1,4 +1,4 @@
-"""Fixed-timing DQPSK with bounded packets and checked file output."""
+"""Stereo DQPSK framing with bounded packets and checked file output."""
 
 from __future__ import annotations
 
@@ -178,28 +178,37 @@ class _PacketReader:
         return bytes(result[0]), bytes(result[1])
 
 
-def _decode(source: BinaryIO, target: BinaryIO) -> Stats:
+def _open_pcm(source: BinaryIO) -> wave.Wave_read:
     container = source.read(12)
     if len(container) != 12 or container[:4] != b"RIFF" or container[8:] != b"WAVE":
         raise ModemError("expected a RIFF WAV file")
     if source.seek(0, os.SEEK_END) != struct.unpack_from("<I", container, 4)[0] + 8:
         raise ModemError("truncated WAV or incorrect RIFF size")
     source.seek(0)
-    total = checksum = sequence = 0
-    short_block = False
     try:
         reader = wave.open(source, "rb")
     except RuntimeError as error:
         raise ModemError("malformed or unsupported WAV") from error
-    with reader:
-        if (reader.getnchannels(), reader.getsampwidth(), reader.getframerate(),
-                reader.getcomptype()) != (2, 2, SAMPLE_RATE, "NONE"):
-            raise ModemError("expected 48 kHz, 16-bit, stereo PCM")
+    if (reader.getnchannels(), reader.getsampwidth(), reader.getframerate(),
+            reader.getcomptype()) != (2, 2, SAMPLE_RATE, "NONE"):
+        reader.close()
+        raise ModemError("expected 48 kHz, 16-bit, stereo PCM")
+    return reader
+
+
+def _decode(source: BinaryIO, target: BinaryIO, recover: bool = False) -> Stats:
+    total = checksum = sequence = 0
+    short_block = False
+    with _open_pcm(source) as reader:
         frames = reader.getnframes()
-        if not frames or frames % SAMPLES_PER_SYMBOL:
+        if not frames or (not recover and frames % SAMPLES_PER_SYMBOL):
             raise ModemError("PCM must contain whole, aligned symbols")
+        clock = None
+        if recover:
+            from .timing import Recovery
+            clock = Recovery(reader)
         while True:
-            packet = _PacketReader(reader)
+            packet = clock.packet() if clock else _PacketReader(reader)
             prefixes = packet.read(len(SYNC) + HEADER.size)
             headers = []
             for channel, prefix in enumerate(prefixes):
@@ -235,7 +244,9 @@ def _decode(source: BinaryIO, target: BinaryIO) -> Stats:
                 end = END_RECORD.pack(total, checksum)
                 if bodies != [end, end]:
                     raise ModemError("end record length or payload CRC-32 mismatch")
-                if reader.tell() != frames or reader.readframes(1):
+                if clock:
+                    clock.finish()
+                elif reader.tell() != frames or reader.readframes(1):
                     raise ModemError("unexpected PCM after end record")
                 return Stats(total, frames)
             if length % 2 and bodies[1][-1] != 0:
@@ -258,10 +269,10 @@ def encode_file(source: Path, destination: Path) -> Stats:
             return _encode(payload, target)
 
 
-def decode_file(source: Path, destination: Path) -> Stats:
+def decode_file(source: Path, destination: Path, recover: bool = False) -> Stats:
     with _input(source) as pcm, _output(destination) as target:
         try:
-            return _decode(pcm, target)
+            return _decode(pcm, target, recover)
         except (wave.Error, EOFError, struct.error) as error:
             raise ModemError("malformed or unsupported WAV") from error
 

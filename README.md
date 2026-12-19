@@ -10,8 +10,9 @@ The player could save the extra ten seconds in RAM and keep playing while
 you turn the cassette over.
 
 > **Runnable software experiment.** The offline stereo WAV modem can recover
-> binary data from PCM alone. The music codec, working player, board integration
-> and tape measurements are still ahead.
+> binary data from PCM alone and track simulated cassette speed variation.
+> The music codec, working player, board integration and tape measurements
+> are still ahead.
 
 [Bench plan](docs/VALIDATION.md) / [Project charter](docs/CHARTER.md) / [Brand kit](docs/brand/README.md)
 
@@ -35,12 +36,23 @@ WAV. `encode` and `decode` also accept your own binary input and a new output
 path. Existing outputs are refused. Failed decoding leaves no recovered file.
 Keep generated files outside Git. No command plays sound.
 
+Try a complete capture with speed offset, wow, flutter and a shifted start.
+
+```sh
+python3 -m encodaurex simulate "$ea_demo_dir/demo.wav" "$ea_demo_dir/capture.wav" \
+  --offset -1 --wow 0.3 --flutter 0.1 --lead 0.101
+python3 -m encodaurex decode --recover "$ea_demo_dir/capture.wav" "$ea_demo_dir/tracked.bin"
+cmp "$ea_demo_dir/recovered.bin" "$ea_demo_dir/tracked.bin"
+```
+
 Both channels are required. This DQPSK baseline runs at **9.6 kbit/s gross**.
 Commands report payload rate using the full audio duration, including framing.
 It uses CRC-32 for error detection, with no error correction, streaming player
-or EnCodec integration. It requires exact timing and sample alignment and has
-not been tested through tape. The **2 x 5.79 kbit/s** target below remains a
-separate hardware experiment. See the [WAV protocol and limits](docs/MODEM.md).
+or EnCodec integration. The default decoder requires exact timing and alignment.
+`--recover` acquires and tracks timing from the stereo carrier. It has passed
+synthetic captures, not real tape. The **2 x 5.79 kbit/s** target below remains a
+separate hardware experiment. See the [WAV protocol](docs/MODEM.md) and
+[timing recovery tests and limits](docs/TIMING.md).
 
 ## Two channels, one stream
 
