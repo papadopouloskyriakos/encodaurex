@@ -64,3 +64,11 @@ much leaks into the silent channel before adding the cassette transport.
 
 Follow the [validation sequence](docs/VALIDATION.md) from that first cable test
 through a full tape flip.
+
+## License
+
+EncodAurex's original materials are licensed under the
+[GNU General Public License version 3](LICENSE) (SPDX: `GPL-3.0-only`).
+
+This license does not apply to third-party software, hardware, linked
+dependencies or model weights, which remain subject to their own terms.
