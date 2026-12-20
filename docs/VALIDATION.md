@@ -58,6 +58,11 @@ cassette capture or a real tape flip. The physical sequence below remains open.
 
 ## Physical bench checks
 
+Powered work on the current prototype is paused following the
+[2026-12-20 J3 incident](HARDWARE-2026-12-20.md). Keep J3 out of use and have
+the unpowered connector inspected for damage and shorts before resuming.
+After that inspection and MIC ULTRA+ delivery, continue with the sequence below.
+
 Run these checks in order. Record the device models and revisions, board and audio
 driver, operating system and kernel, sample format and rate, channel routing,
 levels, cassette type and test duration. Mark untested items as untested. Keep raw

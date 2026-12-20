@@ -18,6 +18,12 @@ you turn the cassette over.
 
 ## Current status
 
+**Prototype paused as of 2026-12-20.** This unit has damage to the plastic on
+its J3 PCIe connector. It was shut down after a read-only health check.
+Keep J3 out of use and have the unpowered connector inspected for damage and
+shorts before resuming powered work. We are waiting for MIC ULTRA+ delivery.
+See the [dated incident and health note](docs/HARDWARE-2026-12-20.md).
+
 The latest [bounded playback profile](docs/PLAYBACK.md) uses real EnCodec at
 6 kbit/s and 48 kHz stereo. A76 cores run the CPU front end and short tails.
 VIPLite runs the INT16 DFP13 decoder suffix on the A733 NPU. A temporary
