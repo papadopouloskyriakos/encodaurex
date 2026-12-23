@@ -53,6 +53,18 @@ shows the measured tone RMS for each channel. **Trace** shows the stereo
 capture envelope from start to finish. Neither is a live input monitor.
 On a phone, open **Signal inspector** to see these without leaving the controls.
 
+For a cable loop, cassette replay or imported WAV, choose **Save capture WAV**
+beside **Export JSON**. The WAV is the original untrimmed recording, not the
+reference signal or a reconstruction. A failed decode does not discard it.
+If a complete WAV survives but no report was produced, only the WAV is
+available. Reimport a saved file with **Trial → Import a captured WAV**.
+Its new report is labelled **Imported WAV**, not physical tape evidence.
+
+Only the latest job's capture is available. It survives a page refresh but
+expires at the next job or console restart. The journal stores reports only.
+Simulation and sending a signal to the deck do not produce captures. Stopped
+jobs and incomplete or invalid WAVs do not offer a download.
+
 **Journal** keeps the last 12 completed trial reports observed in this tab,
 including analyzed failures. Filter by source, add a short note, compare two
 reports or export a single entry with its note and original JSON. Jobs that
@@ -194,9 +206,10 @@ To remove proxy support, remove the two settings and restart the LAN unit.
    It stays available after a page refresh until the console service restarts
    or you start a new recording.
 5. Check channel order, clipping, speed difference, repairs, missing packets
-   and byte equality. Export the report. A clean pass is not the same as a
-   corrected pass. An unrecoverable or ambiguous capture fails. A passing
-   short trial does not establish full-side capacity or side-flip continuity.
+   and byte equality. Save both the capture WAV and its matching JSON before
+   the next trial, especially after a failed decode. A clean pass is not the
+   same as a corrected pass. An unrecoverable or ambiguous capture fails. A
+   passing short trial does not establish full-side capacity or side-flip continuity.
 
 The analyzer accepts uncompressed 48 kHz stereo 16- or 32-bit PCM WAVs
 between 5 and 120 seconds. It looks for measured channel tones and an end
@@ -213,6 +226,7 @@ remain independent checks. A missing field on failure is unknown, not zero.
 ENCODAUREX_NATIVE="$bench" python3 tests/native_bench_gate.py -v
 python3 tests/native_browser_gate.py http://127.0.0.1:8473 "$run/owner.key" "$run/screens"
 python3 tests/control_room_browser_gate.py http://127.0.0.1:8473 "$run/owner.key"
+python3 tests/capture_browser_gate.py http://127.0.0.1:8473 "$run/owner.key"
 ```
 
 The native gate needs NumPy. The browser gates need Playwright and Chromium.

@@ -39,6 +39,8 @@ def check(page, url, key, artifact_dir, physical=False):
         expect(page.locator('#results')).to_be_visible(timeout=55000);expect(page.locator('#resultsource')).to_have_text('EVIDENCE / CABLE');
         with page.expect_download() as download:page.locator('#export').click()
         download.value.save_as(artifact_dir/'physical-cable.json');expect(page.locator('#verdict')).to_have_text('Clean pass');page.screenshot(path=artifact_dir/'cable-result.png')
+        with page.expect_download() as capture: page.locator('#saveCapture').click()
+        capture.value.save_as(artifact_dir/'physical-cable.wav')
         page.locator('[data-view=trial]').click()
         page.locator('#mode').select_option('cable')
         page.locator('#run').click();page.locator('#arm button[value=confirm]').click()

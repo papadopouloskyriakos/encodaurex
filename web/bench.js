@@ -258,10 +258,19 @@ function render() {
       }[state.phase] ||
       "Connect to the owner console."
   );
-  setText("verdict", report ? verdict(report) : "No result yet");
+  setText(
+    "verdict",
+    report
+      ? verdict(report)
+      : state.capture_id
+      ? "Capture without a report"
+      : "No result yet"
+  );
   setText(
     "resultsource",
-    report ? `EVIDENCE / ${state.source.toUpperCase()}` : "BENCH / REPORT"
+    report || state.capture_id
+      ? `EVIDENCE / ${state.source.toUpperCase()}`
+      : "BENCH / REPORT"
   );
   setText(
     "summary",
@@ -270,6 +279,8 @@ function render() {
           (report.exact_bytes
             ? "Every payload byte matches the reference."
             : "Data was not verified.")
+      : state.capture_id
+      ? "The bench retained the recording. This run has no analyzer verdict."
       : "Run or import a trial to inspect the measured evidence."
   );
   el("metrics").replaceChildren();
@@ -298,7 +309,9 @@ function render() {
       el("metrics").append(dt, dd);
     }
   }
-  el("reporttools").hidden = !report;
+  el("reporttools").hidden = !report && !state.capture_id;
+  el("page").hidden = el("export").hidden = !report;
+  renderCapture();
   setText("page", metricPage ? "Recovery metrics →" : "Signal metrics →");
   if (view === "journal") renderJournal();
   updateInspector();
@@ -306,9 +319,9 @@ function render() {
 function receiveState(next, navigate = true) {
   online = true;
   state = next;
-  if (!state.report) resetReceipt();
-  if (state.report && state.sequence !== lastSequence) {
-    remember();
+  if (!state.report && !state.capture_id) resetReceipt();
+  else if (state.sequence !== lastSequence) {
+    if (state.report) remember();
     metricPage = 0;
     lastSequence = state.sequence;
     if (navigate && view === "trial") showView("results");
@@ -410,12 +423,34 @@ el("page").onclick = () => {
   metricPage = 1 - metricPage;
   render();
 };
+let savingCapture = null;
+function renderCapture() {
+  el("saveCapture").hidden = el("captureHint").hidden = !state.capture_id;
+  el("saveCapture").disabled = !online || savingCapture !== null;
+}
+const captureName = () =>
+  `encodaurex-${state.operation}-${state.sequence}-${state.capture_id}-capture`;
+el("saveCapture").onclick = async () => {
+  if (!online || !state.capture_id || savingCapture !== null) return;
+  savingCapture = state.capture_id;
+  const name = `${captureName()}.wav`;
+  renderCapture();
+  try {
+    const response = await api(`capture/${savingCapture}.wav`);
+    download(await response.blob(), name);
+  } catch (error) {
+    setText("status", error.message);
+  } finally {
+    savingCapture = null;
+    renderCapture();
+  }
+};
 el("export").onclick = () =>
   download(
     new Blob([JSON.stringify(state.report, null, 2) + "\n"], {
       type: "application/json",
     }),
-    "encodaurex-trial.json"
+    state.capture_id ? `${captureName()}.json` : "encodaurex-trial.json"
   );
 el("downloadWav").onclick = async () => {
   try {

@@ -16,16 +16,21 @@
 extern char **environ;
 namespace ea {
 namespace {
+constexpr size_t max_upload = 47 * 1024 * 1024;
+template <size_t count> std::string random_hex() {
+  std::array<uint8_t, count> random;
+  require(RAND_bytes(random.data(), random.size()) == 1,
+          "cannot generate random identifier");
+  std::string value;
+  for (auto byte : random) {
+    value += "0123456789abcdef"[byte >> 4];
+    value += "0123456789abcdef"[byte & 15];
+  }
+  return value;
+}
 std::string token(const Path &path) {
   if (!std::filesystem::exists(path)) {
-    std::array<uint8_t, 32> random;
-    require(RAND_bytes(random.data(), random.size()) == 1,
-            "cannot generate owner key");
-    std::string value;
-    for (auto byte : random) {
-      value += "0123456789abcdef"[byte >> 4];
-      value += "0123456789abcdef"[byte & 15];
-    }
+    auto value = random_hex<32>();
     Output file(path);
     file.write(value.data(), value.size());
     file.commit();
@@ -58,6 +63,45 @@ struct Temp {
     std::filesystem::remove_all(path, error);
   }
 };
+struct Capture {
+  int fd = -1;
+  size_t size = 0;
+  std::string id;
+  Capture() = default;
+  Capture(const Capture &) = delete;
+  ~Capture() {
+    if (fd >= 0)
+      close(fd);
+  }
+  static std::shared_ptr<const Capture> retain(const Path &path) {
+    auto file = std::make_shared<Capture>();
+    file->fd =
+        open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
+    struct stat info {};
+    if (file->fd < 0 || fstat(file->fd, &info) || !S_ISREG(info.st_mode) ||
+        info.st_size < 44 || static_cast<uint64_t>(info.st_size) > max_upload)
+      return {};
+    if (!Wave(path).signal.frames)
+      return {};
+    file->size = static_cast<size_t>(info.st_size);
+    file->id = random_hex<16>();
+    return file;
+  }
+  bool send(size_t offset, size_t length, httplib::DataSink &sink) const {
+    std::array<char, 64 * 1024> buffer;
+    while (length) {
+      auto count =
+          pread(fd, buffer.data(), std::min(length, buffer.size()), offset);
+      if (count < 0 && errno == EINTR)
+        continue;
+      if (count <= 0 || !sink.write(buffer.data(), count))
+        return false;
+      length -= count;
+      offset += count;
+    }
+    return true;
+  }
+};
 void json_reply(httplib::Response &res, const Json &value, int status = 200) {
   res.status = status;
   res.set_content(value.dump(), "application/json");
@@ -70,6 +114,7 @@ class Jobs {
   unsigned sequence = 0;
   Path root, stimulus;
   std::shared_ptr<Temp> last_music;
+  std::shared_ptr<const Capture> last_capture;
   Json state;
   int execute(std::vector<std::string> args, const Path &log) {
     std::vector<char *> pointers;
@@ -137,6 +182,10 @@ public:
     result["replay_available"] = recorded;
     return result;
   }
+  std::shared_ptr<const Capture> capture(const std::string &id) {
+    std::lock_guard lock(mutex);
+    return last_capture && last_capture->id == id ? last_capture : nullptr;
+  }
   void stop() {
     std::lock_guard lock(mutex);
     if (running) {
@@ -181,6 +230,8 @@ public:
     state.erase("report");
     state.erase("music_files");
     last_music.reset();
+    state.erase("capture_id");
+    last_capture.reset();
     state["phase"] = "running";
     state["operation"] = mode;
     state["source"] = music                ? "Music file"
@@ -196,9 +247,9 @@ public:
       std::shared_ptr<Temp> music_output;
       std::vector<std::string> files;
       std::string detail, phase = "complete";
+      std::optional<Temp> temp;
       try {
-        Temp temp;
-        auto dir = temp.path;
+        auto dir = temp.emplace().path;
         auto input = dir / "capture.wav", log = dir / "io.log";
         if (music) {
           auto save = [&](const Path &path, const std::string &body) {
@@ -277,9 +328,22 @@ public:
         detail = error.what();
         phase = "failed";
       }
+      std::shared_ptr<const Capture> capture;
+      if (temp && (mode == "import" || mode == "cable" || mode == "replay")) {
+        try {
+          capture = Capture::retain(temp->path / "capture.wav");
+        } catch (const std::exception &) {
+          if (detail.empty())
+            detail = "Capture WAV is unavailable.";
+        }
+      }
       std::lock_guard done(mutex);
       if (stopping)
         phase = "stopped";
+      else if (capture) {
+        last_capture = std::move(capture);
+        state["capture_id"] = last_capture->id;
+      }
       if (music && phase == "complete") {
         last_music = std::move(music_output);
         state["music_files"] = files;
@@ -319,7 +383,7 @@ int console(const Path &token_file, int port) {
   Jobs jobs(prefix, wav);
   httplib::Server server;
   server.new_task_queue = []() { return new httplib::ThreadPool(3); };
-  server.set_payload_max_length(47 * 1024 * 1024);
+  server.set_payload_max_length(max_upload);
   server.set_read_timeout(12);
   server.set_write_timeout(12);
   server.set_default_headers(
@@ -364,6 +428,21 @@ int console(const Path &token_file, int port) {
              [&](const auto &, auto &res) { json_reply(res, jobs.get()); });
   server.Get("/api/stimulus", [&](const auto &, auto &res) {
     res.set_content(text(wav, 4 * 1024 * 1024), "audio/wav");
+  });
+  server.Get(R"(/api/capture/([0-9a-f]{32})\.wav)", [&](const auto &req,
+                                                        auto &res) {
+    auto file = jobs.capture(req.matches[1]);
+    if (!file) {
+      json_reply(res, {{"error", "This capture is no longer available."}}, 404);
+      return;
+    }
+    res.set_header("Content-Disposition",
+                   "attachment; filename=\"capture.wav\"");
+    res.set_content_provider(
+        file->size, "audio/wav",
+        [file](size_t offset, size_t length, httplib::DataSink &sink) {
+          return file->send(offset, length, sink);
+        });
   });
   server.Post("/api/stop", [&](const auto &, auto &res) {
     jobs.stop();
