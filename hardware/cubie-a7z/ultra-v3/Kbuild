@@ -1,0 +1,2 @@
+obj-m += ea-ultra-v3.o
+ccflags-y += -I$(src) -I$(srctree)/bsp/drivers/sound/platform

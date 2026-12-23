@@ -1,5 +1,8 @@
 # MIC ULTRA+ overlay candidate
 
+For the fitted 24 MHz ULTRA V3, see the [machine driver and ADC measurements](ultra-v3/README.md).
+The rest of this page describes the earlier 12.288 MHz candidate.
+
 **UNVALIDATED on physical hardware. NOT installed.** This original candidate
 targets the Cubie A7Z with Radxa kernel `6.6.98-8-aw2511`. The physical MIC
 ULTRA+ was unavailable during development. Offline compilation, tree merging

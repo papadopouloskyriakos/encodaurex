@@ -20,8 +20,10 @@ you turn the cassette over.
 
 **Digital audio bring-up resumed on 2026-12-23.** The MIC ULTRA+ arrived
 and the owner reported the J3 repair complete. J3 remains unused. The Cubie
-registers the ULTRA V3 for playback and capture. Tests so far use the I²S
-controller's internal loop, not the analog jacks. The [earlier shutdown
+registers the ULTRA V3 for playback and capture. The [corrected machine
+driver](hardware/cubie-a7z/ultra-v3/README.md) passes unplugged ADC checks.
+Playback has been tested through the controller's internal loop. A known
+analog stereo signal has not yet been verified end to end. The [earlier shutdown
 note](docs/HARDWARE-2026-12-20.md) records the original incident.
 
 The latest [bounded playback profile](docs/PLAYBACK.md) uses real EnCodec at
@@ -208,7 +210,7 @@ makes it through the flip with no buffer underrun or audible gap.
 | --- | --- |
 | [Toshiba AUREX AX-W10C](https://www.aurex.jp/products/ax-w10c/) | Record distinct signals through AUX and recover both from the wired headphone output. |
 | [Radxa Cubie A7Z](https://docs.radxa.com/en/cubie/a7z) with Allwinner A733 and 8 GB RAM | Software modem and NPU decoder tested. Physical input, concurrent live transport and sustained larger-buffer playback remain unverified. |
-| [RaspiAudio MIC ULTRA+](https://raspiaudio.com/product/ultra/) | ULTRA V3 registered for 48 kHz stereo. Independent analog left and right line capture remains untested. |
+| [RaspiAudio MIC ULTRA+](https://raspiaudio.com/product/ultra/) | Correctly aligned 48 kHz stereo ADC capture verified with the line jack unplugged. Physical left and right input mapping remains untested. |
 | RTM Type I cassettes | Start with C60, the length Toshiba recommends. Repeat the tests separately on C90. |
 
 **Start with a cable.** With input monitoring off and levels low, loop the
