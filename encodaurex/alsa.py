@@ -12,6 +12,9 @@ from pathlib import Path
 from .modem import ModemError
 
 
+RW_INTERLEAVED = 3
+
+
 def connection_evidence(drm=Path('/sys/class/drm'), asound=Path('/proc/asound'),
                         interrupts=Path('/proc/interrupts')):
     result = {'monotonic': time.monotonic(), 'connectors': {}, 'eld': {}, 'irq': {}}
@@ -66,7 +69,7 @@ class AlsaPcm:
         self.timeout = timeout
         self.proc_status = None
         self.next_status = 0.0
-        self.metrics = {'device': device, 'software_test': device == 'null',
+        self.metrics = {'device': device, 'software_test': device == 'null', 'input_format': 'S16_LE',
                         'frames_written': 0, 'write_calls': 0, 'partial_writes': 0,
                         'eagain': 0, 'xruns': 0, 'suspends': 0, 'recoveries': 0,
                         'wait_seconds': 0.0, 'drained': False, 'status': [],
@@ -76,13 +79,13 @@ class AlsaPcm:
         self._bind()
         try:
             self._check(self.api.snd_pcm_open(C.byref(self.handle), device.encode(), 0, 1), 'open')
-            fmt = self.api.snd_pcm_format_value(b'S16_LE')
-            self._check(self.api.snd_pcm_set_params(self.handle, fmt, 3, 2, 48000, 0, 200000), 'parameters')
-            self._parameters(fmt)
             kind = self.api.snd_pcm_type_name(self.api.snd_pcm_type(self.handle)).decode()
             if kind != ('NULL' if device == 'null' else 'HW'):
                 raise ModemError('ALSA endpoint is not the selected direct type')
             self.metrics['pcm_type'] = kind
+            self.pcm_format, fmt = self._native_format()
+            self._check(self.api.snd_pcm_set_params(self.handle, fmt, RW_INTERLEAVED, 2, 48000, 0, 200000), 'parameters')
+            self._parameters(fmt)
             self.snapshot()
         except BaseException as error:
             try:
@@ -114,6 +117,11 @@ class AlsaPcm:
             declarations['snd_pcm_' + kind + '_malloc'] = (C.c_int, [C.POINTER(pointer)])
             declarations['snd_pcm_' + kind + '_free'] = (None, [pointer])
         declarations.update({
+            'snd_pcm_hw_params_any': (C.c_int, [pointer, pointer]),
+            'snd_pcm_hw_params_set_access': (C.c_int, [pointer, pointer, C.c_int]),
+            'snd_pcm_hw_params_set_channels': (C.c_int, [pointer, pointer, C.c_uint]),
+            'snd_pcm_hw_params_set_rate': (C.c_int, [pointer, pointer, C.c_uint, C.c_int]),
+            'snd_pcm_hw_params_test_format': (C.c_int, [pointer, pointer, C.c_int]),
             'snd_pcm_hw_params_current': (C.c_int, [pointer, pointer]),
             'snd_pcm_hw_params_get_rate': (C.c_int, [pointer, C.POINTER(C.c_uint), C.POINTER(C.c_int)]),
             'snd_pcm_hw_params_get_channels': (C.c_int, [pointer, C.POINTER(C.c_uint)]),
@@ -133,6 +141,24 @@ class AlsaPcm:
             raise ModemError(f'ALSA {operation} failed ({result}) {message}')
         return result
 
+    def _native_format(self):
+        params = C.c_void_p()
+        self._check(self.api.snd_pcm_hw_params_malloc(C.byref(params)), 'allocate format probe')
+        try:
+            self._check(self.api.snd_pcm_hw_params_any(self.handle, params), 'probe parameters')
+            self._check(self.api.snd_pcm_hw_params_set_access(self.handle, params, RW_INTERLEAVED), 'probe access')
+            self._check(self.api.snd_pcm_hw_params_set_channels(self.handle, params, 2), 'probe stereo')
+            self._check(self.api.snd_pcm_hw_params_set_rate(self.handle, params, 48000, 0), 'probe rate')
+            for name in ('S16_LE', 'S32_LE'):
+                fmt = self._check(self.api.snd_pcm_format_value(name.encode()), 'format lookup')
+                result = self.api.snd_pcm_hw_params_test_format(self.handle, params, fmt)
+                if result != -errno.EINVAL:
+                    self._check(result, 'probe ' + name)
+                    return name, fmt
+            raise ModemError('ALSA device supports neither S16_LE nor S32_LE at 48 kHz stereo')
+        finally:
+            self.api.snd_pcm_hw_params_free(params)
+
     def _parameters(self, expected_format):
         params, info = C.c_void_p(), C.c_void_p()
         try:
@@ -143,13 +169,13 @@ class AlsaPcm:
             self._check(self.api.snd_pcm_hw_params_get_channels(params, C.byref(channels)), 'channels')
             self._check(self.api.snd_pcm_hw_params_get_format(params, C.byref(fmt)), 'format')
             if (rate.value, channels.value, fmt.value) != (48000, 2, expected_format) or direction.value:
-                raise ModemError('ALSA did not negotiate exact 48 kHz stereo S16_LE')
+                raise ModemError(f'ALSA did not negotiate exact 48 kHz stereo {self.pcm_format}')
             buffer, period = C.c_ulong(), C.c_ulong()
             self._check(self.api.snd_pcm_get_params(self.handle, C.byref(buffer), C.byref(period)), 'buffer')
             if not 0 < period.value <= buffer.value <= 48000:
                 raise ModemError('ALSA hardware buffer exceeds one second')
             self.metrics['parameters'] = {'rate': rate.value, 'channels': channels.value,
-                                          'format': 'S16_LE', 'buffer_frames': buffer.value,
+                                          'format': self.pcm_format, 'buffer_frames': buffer.value,
                                           'period_frames': period.value}
             self._check(self.api.snd_pcm_info_malloc(C.byref(info)), 'allocate info')
             self._check(self.api.snd_pcm_info(self.handle, info), 'info')
@@ -199,18 +225,27 @@ class AlsaPcm:
     def write(self, data):
         if not self.handle or not data or len(data) % 4 or len(data) > 47520 * 4:
             raise ModemError('invalid ALSA stereo block or closed endpoint')
-        raw = C.create_string_buffer(data)
+        if self.pcm_format == 'S32_LE':
+            wide = bytearray(len(data) * 2)
+            wide[2::4] = data[::2]
+            wide[3::4] = data[1::2]
+            raw = (C.c_char * len(wide)).from_buffer(wide)
+            frame_bytes = 8
+        else:
+            raw = C.create_string_buffer(data)
+            frame_bytes = 4
+        total_frames = len(data) // 4
         offset = 0
         deadline = time.monotonic() + self.timeout
-        while offset < len(data):
+        while offset < total_frames:
             if time.monotonic() >= deadline:
                 raise ModemError('ALSA write timeout')
-            frames = (len(data) - offset) // 4
-            count = self.api.snd_pcm_writei(self.handle, C.byref(raw, offset), frames)
+            frames = total_frames - offset
+            count = self.api.snd_pcm_writei(self.handle, C.byref(raw, offset * frame_bytes), frames)
             self.metrics['write_calls'] += 1
             if 0 < count <= frames:
                 self.metrics['partial_writes'] += count < frames
-                offset += count * 4
+                offset += count
                 self.metrics['frames_written'] += count
             elif count in (0, -errno.EAGAIN):
                 self.metrics['eagain'] += 1

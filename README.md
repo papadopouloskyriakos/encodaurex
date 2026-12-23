@@ -18,11 +18,11 @@ you turn the cassette over.
 
 ## Current status
 
-**Prototype paused as of 2026-12-20.** This unit has damage to the plastic on
-its J3 PCIe connector. It was shut down after a read-only health check.
-Keep J3 out of use and have the unpowered connector inspected for damage and
-shorts before resuming powered work. We are waiting for MIC ULTRA+ delivery.
-See the [dated incident and health note](docs/HARDWARE-2026-12-20.md).
+**Digital audio bring-up resumed on 2026-12-23.** The MIC ULTRA+ arrived
+and the owner reported the J3 repair complete. J3 remains unused. The Cubie
+registers the ULTRA V3 for playback and capture. Tests so far use the I²S
+controller's internal loop, not the analog jacks. The [earlier shutdown
+note](docs/HARDWARE-2026-12-20.md) records the original incident.
 
 The latest [bounded playback profile](docs/PLAYBACK.md) uses real EnCodec at
 6 kbit/s and 48 kHz stereo. A76 cores run the CPU front end and short tails.
@@ -37,7 +37,7 @@ rollback lease support the trial. Nothing is installed at boot.
 | Larger startup reserve | The explicit 1.98-second option with three queue slots passed host tests and an offline replay of the late-block trace. It still needs sustained board validation. The default remains 990 ms with two slots. |
 | Real HDMI PCM retry | 80 seconds, zero XRUNs and a verified completed drain. No receiver was attached, so HDMI audibility remains unverified. |
 | Restoration after the HDMI retry | The guardian restored the requested settings. The controller timed out on the effective CPU ceiling. A later independent read-only check verified restoration. The original error remains part of the result. |
-| MIC ULTRA+ | Awaiting the physical HAT. The [original overlay candidate](hardware/cubie-a7z/README.md) passed offline checks but is unvalidated on hardware and not installed. |
+| MIC ULTRA+ | The mounted ULTRA V3 uses a separate board configuration. The [original overlay candidate](hardware/cubie-a7z/README.md) is not installed. See the [digital playback results](docs/PLAYBACK.md#alsa-evidence-and-limits). |
 
 These are separate software, synthetic-capture and board measurements. They do
 not establish continuous cassette capture, listening quality or gapless tape
@@ -208,7 +208,7 @@ makes it through the flip with no buffer underrun or audible gap.
 | --- | --- |
 | [Toshiba AUREX AX-W10C](https://www.aurex.jp/products/ax-w10c/) | Record distinct signals through AUX and recover both from the wired headphone output. |
 | [Radxa Cubie A7Z](https://docs.radxa.com/en/cubie/a7z) with Allwinner A733 and 8 GB RAM | Software modem and NPU decoder tested. Physical input, concurrent live transport and sustained larger-buffer playback remain unverified. |
-| [RaspiAudio MIC ULTRA+](https://raspiaudio.com/product/ultra/) | Awaiting delivery. Identify the exact revision and oscillator, verify wiring and driver compatibility, then test independent left and right line capture. |
+| [RaspiAudio MIC ULTRA+](https://raspiaudio.com/product/ultra/) | ULTRA V3 registered for 48 kHz stereo. Independent analog left and right line capture remains untested. |
 | RTM Type I cassettes | Start with C60, the length Toshiba recommends. Repeat the tests separately on C90. |
 
 **Start with a cable.** With input monitoring off and levels low, loop the

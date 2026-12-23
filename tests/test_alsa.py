@@ -3,6 +3,7 @@
 import ctypes as C
 import ctypes.util
 import errno
+import struct
 import time
 import tempfile
 import unittest
@@ -51,6 +52,7 @@ class AlsaTests(unittest.TestCase):
             self.assertEqual(result['frames_written'], playout['samples'])
             self.assertEqual(result['parameters']['rate'], 48000)
             self.assertEqual(result['parameters']['channels'], 2)
+            self.assertEqual(result['parameters']['format'], 'S16_LE')
             self.assertEqual(result['pcm_type'], 'NULL')
             self.assertTrue(result['drained'])
             self.assertTrue(result['closed'])
@@ -59,8 +61,9 @@ class AlsaTests(unittest.TestCase):
         finally:
             device.close(abort=True)
 
-    def fake(self, returns):
+    def fake(self, returns, pcm_format='S16_LE'):
         value = AlsaPcm.__new__(AlsaPcm)
+        value.pcm_format = pcm_format
         value.handle = C.c_void_p(1)
         value.timeout = .1
         value.next_status = float('inf')
@@ -76,10 +79,41 @@ class AlsaTests(unittest.TestCase):
         def write(handle, data, frames):
             result = next(sequence)
             if result > 0:
-                received.extend(C.string_at(data, result * 4))
+                received.extend(C.string_at(data, result * (8 if pcm_format == 'S32_LE' else 4)))
             return result
         value.api.snd_pcm_writei.side_effect = write
         return value, received
+
+    def test_native_format_preference_and_probe_errors(self):
+        for results, expected in [([0], 'S16_LE'), ([-errno.EINVAL, 0], 'S32_LE'),
+                                  ([-errno.EBUSY], 'probe S16_LE failed'),
+                                  ([-errno.EINVAL, -errno.EIO], 'probe S32_LE failed'),
+                                  ([-errno.EINVAL, -errno.EINVAL], 'neither')]:
+            with self.subTest(results=results):
+                pcm, unused = self.fake([])
+                api = pcm.api
+                for action in ('malloc', 'any', 'set_access', 'set_channels', 'set_rate'):
+                    getattr(api, 'snd_pcm_hw_params_' + action).return_value = 0
+                api.snd_pcm_format_value.side_effect = {b'S16_LE': 2, b'S32_LE': 10}.__getitem__
+                api.snd_pcm_hw_params_test_format.side_effect = results
+                if expected in ('S16_LE', 'S32_LE'):
+                    self.assertEqual(pcm._native_format(), (expected, 2 if expected == 'S16_LE' else 10))
+                else:
+                    with self.assertRaisesRegex(ModemError, expected):
+                        pcm._native_format()
+                self.assertEqual(api.snd_pcm_hw_params_test_format.call_count, len(results))
+                api.snd_pcm_hw_params_free.assert_called_once()
+
+    def test_native_s32_partial_writes_preserve_signed_stereo_levels(self):
+        samples = (-32768, 32767, -1, 1, 0, -256, 0x1234, -0x1234)
+        pcm, received = self.fake([1, -errno.EINTR, -errno.EAGAIN, 2, 1], 'S32_LE')
+        pcm.write(struct.pack('<8h', *samples))
+        self.assertEqual(received, struct.pack('<8i', *(sample << 16 for sample in samples)))
+        self.assertEqual(pcm.metrics['frames_written'], 4)
+        self.assertEqual(pcm.metrics['partial_writes'], 2)
+        for rejected in (b'', bytes(2), bytes(47521 * 4)):
+            with self.assertRaises(ModemError):
+                pcm.write(rejected)
 
     def test_partials_retry_same_bytes_and_report_xrun(self):
         pcm, received = self.fake([-errno.EAGAIN, 1, -errno.EPIPE, 2, 1])

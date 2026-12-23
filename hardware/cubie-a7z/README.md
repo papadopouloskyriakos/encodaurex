@@ -118,10 +118,11 @@ merged test tree or treat these commands as an activation procedure.
 
 ## Next checkpoint and recovery
 
-The current prototype is paused after the
-[2026-12-20 J3 incident](../../docs/HARDWARE-2026-12-20.md). Keep J3 out of use
-and have the unpowered connector inspected for damage and shorts before any
-powered work resumes. MIC ULTRA+ delivery is still pending.
+After the [2026-12-20 J3 incident](../../docs/HARDWARE-2026-12-20.md), the
+owner reported the repair complete. J3 remains unused. The delivered ULTRA V3
+has a part marked `24.00`, not evidence for this candidate's assumed 12.288 MHz
+clock. The [digital playback checks](../../docs/PLAYBACK.md#alsa-evidence-and-limits)
+used a different configuration. Do not install this candidate on that basis.
 
 Identify the unpowered HAT revision first. Confirm its codec, oscillator,
 address, power and pinout against the manufacturer reference. Stop if any

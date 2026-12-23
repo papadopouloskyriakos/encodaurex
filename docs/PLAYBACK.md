@@ -41,6 +41,9 @@ monitor is connected. The controller never changes mixer levels. Software
 gain defaults to one tenth and cannot exceed one quarter. The unattenuated
 PCM checksum remains available for comparison.
 
+For a configured ULTRA V3, select `hw:V3,0` instead. The sink chooses the
+native sample width. Do not substitute `plughw` or change the system default.
+
 Omit `alsa_device` for a silent clocked file sink. For an explicit software
 test, use `alsa_device` set to `null` and `software_alsa_test` set to `true`.
 The null plugin is never counted as hardware playback.
@@ -182,11 +185,27 @@ for normal playback. The reported board trials retain 990 ms throughout.
 
 ## ALSA evidence and limits
 
-The optional sink uses the installed ALSA library and explicit nonblocking
-48 kHz stereo S16_LE writes. It checks negotiated parameters, handles partial
-writes and backpressure, bounds waits and drain, and records ALSA state,
+The optional sink uses the installed ALSA library for nonblocking 48 kHz
+stereo output. It prefers native `S16_LE`. On a device that rejects that
+format but supports `S32_LE`, it puts each signed 16-bit sample in the high
+16 bits of a 32-bit word. Channel order and level stay unchanged. No ALSA
+format conversion or resampling is requested. `alsa.parameters.format`
+records the hardware width. `submitted_pcm_sha256` still covers the quiet
+16-bit PCM supplied to the sink. The sink checks negotiated parameters,
+handles partial writes and backpressure, bounds waits and drain, and records ALSA state,
 delay, availability and readable kernel hardware pointers. It never opens
 capture devices. A busy output is an error rather than something to seize.
+
+On 2026-12-23 the project sink wrote directly to `hw:V3,0` on the Cubie
+A7Z with kernel `6.6.98-8-aw2511`. A separate native capture read the I²S
+controller's internal loop. With capture opened first and then with playback
+opened first, each run matched all 354,904 stereo marker and modem frames
+and all 288,000 frames of a six-second decoded stereo music clip at one
+eighth level. The v2 transport returned all 4,640 compressed bytes with no
+repairs. Both runs completed drain with zero reported XRUNs. With the loop
+off the marker was absent. Outputs were muted and the previous mixer settings
+were restored. This tests the sink, not live neural decoding, the analog
+headphone and line jacks, or tape.
 
 EPIPE and suspend events are counted. Recovery is bounded and explicitly
 marks that queued frames may have been lost. A recovered event produces a
