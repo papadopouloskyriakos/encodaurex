@@ -1,9 +1,9 @@
 # Native tape bench
 
 The C++20 bench runs without a Python interpreter. The Python tools remain
-the independent compatibility reference. This is not yet a replacement for
-the complete accelerated player. Do not change the selected playback release
-on the strength of a file test or a cable result.
+the independent compatibility reference. The [guarded native NPU player](PLAYBACK.md#native-c20-worker)
+is a separate foreground application. Do not change its selected release
+on the strength of a bench file test or a cable result.
 
 ## Build and rehearse
 
@@ -115,6 +115,10 @@ stop the guard or change the release while its `armed` file exists.
 4. Stop and rewind to before the tones. Connect deck headphone out to HAT
    line-in. Start the 25-second replay capture, then press Play on the deck.
    Stop the deck when the trial ends. Leave ample time for both markers.
+   To try the same recording again, rewind and choose **Capture cassette replay**.
+   That action listens only. It does not send another signal to the deck.
+   It stays available after a page refresh until the console service restarts
+   or you start a new recording.
 5. Check channel order, clipping, speed difference, repairs, missing packets
    and byte equality. Export the report. A clean pass is not the same as a
    corrected pass. An unrecoverable or ambiguous capture fails. A passing
@@ -122,7 +126,9 @@ stop the guard or change the release while its `armed` file exists.
 
 The analyzer accepts uncompressed 48 kHz stereo 16- or 32-bit PCM WAVs
 between 5 and 120 seconds. It looks for measured channel tones and an end
-marker. It estimates speed relative to the generated trial and reports raw
+marker. The end tone must have the expected duration at the measured speed
+and the capture must continue for at least 30 ms beyond its expected end.
+The analyzer estimates speed relative to the generated trial and reports raw
 levels before gain correction. Only the selected modem span is decoded.
 The mandatory v2 end record, parity, digest and final known-byte comparison
 remain independent checks. A missing field on failure is unknown, not zero.

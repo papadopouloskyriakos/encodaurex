@@ -25,11 +25,13 @@ def load_config(path):
         raise ValueError('oversized playback configuration')
     config = json.loads(raw)
     required = {'mode', 'input', 'input_sha256', 'split', 'fallback', 'library', 'candidate'}
-    optional = {'reference', 'reference_sha256', 'seconds', 'alsa_device', 'software_alsa_test', 'gain', 'capture_wav', 'buffered'}
+    optional = {'reference', 'reference_sha256', 'seconds', 'alsa_device', 'software_alsa_test', 'gain', 'capture_wav', 'buffered', 'engine'}
     if not isinstance(config, dict) or not required <= config.keys() or config.keys() - required - optional:
         raise ValueError('invalid playback configuration fields')
     if config['mode'] not in ('validation30', 'playback'):
         raise ValueError('unknown playback mode')
+    if config.get('engine', 'reference') not in ('reference', 'native'):
+        raise ValueError('unknown playback engine')
     validation = config['mode'] == 'validation30'
     seconds = config.get('seconds', 1800)
     if type(seconds) is not int or (seconds != 1800 if validation else not 1 <= seconds <= 1800):
@@ -75,6 +77,8 @@ def load_config(path):
 
 
 def worker_command(config, output):
+    if config.get('engine') == 'native':
+        return [str(REPO / 'bin' / 'encodaurex-play'), str(output / 'native.json'), str(output / 'evidence')]
     validation = config['mode'] == 'validation30'
     command = [sys.executable, '-B', '-m', 'encodaurex.sustained' if validation else 'encodaurex.live']
     for key in ('input', 'input_sha256', 'split', 'fallback', 'library', 'candidate'):
@@ -183,9 +187,15 @@ def run(config, output):
     if original_masks != list(range(8)):
         raise RuntimeError('controller and guard require all eight CPUs')
     output.mkdir(mode=0o700)
+    if config.get('engine') == 'native':
+        if not (REPO / 'bin' / 'encodaurex-play').is_file():
+            raise RuntimeError('native playback worker is not installed in this release')
+        with (output / 'native.json').open('x') as snapshot:
+            json.dump(config, snapshot)
     lease = guard = None
     lease_records = []
     result = {'profile': 'a733-1014', 'mode': config['mode'], 'cap_khz': CAP,
+              'engine': config.get('engine', 'reference'),
               'controller_mask': original_masks, 'protections_before': before,
               'state': 'PREPARING', 'started_monotonic': time.monotonic()}
     result.update(startup_reserve_seconds=1.98 if config.get('buffered') else .99,
@@ -244,12 +254,12 @@ def run(config, output):
                                       'worker': value, 'thermal_mC': temps}), flush=True)
                 time.sleep(.2)
         guard_result = json.loads((output / 'guard/result.json').read_text())
-        summary = json.loads((output / 'evidence/summary.json').read_text())
-        result.update(state=completion_verdict(guard_result, summary),
-                      guard_state=guard_result['state'], reason=guard_result.get('reason'),
+        result.update(guard_state=guard_result['state'], reason=guard_result.get('reason'),
                       guard_returncode=guard.returncode,
                       thermal_equilibrium=bool(guard_result.get('thermal_bins')
                                                and guard_result['thermal_bins'][-1].get('equilibrium')))
+        summary = json.loads((output / 'evidence/summary.json').read_text())
+        result['state'] = completion_verdict(guard_result, summary)
     except BaseException as error:
         result.update(state='FAILED', error=str(error))
         raise

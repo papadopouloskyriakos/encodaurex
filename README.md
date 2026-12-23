@@ -35,12 +35,14 @@ The latest [bounded playback profile](docs/PLAYBACK.md) uses real EnCodec at
 6 kbit/s and 48 kHz stereo. A76 cores run the CPU front end and short tails.
 VIPLite runs the INT16 DFP13 decoder suffix on the A733 NPU. A temporary
 1014 MHz A76 cap, DRAM demand scaling, an independent guard and a bounded
-rollback lease support the trial. Nothing is installed at boot.
+rollback lease support the trial. The NPU player is foreground-only. The
+owner-only web bench is a separate loopback service.
 
 | Check | Observed result and limit |
 | --- | --- |
-| 30-minute clocked software playback on the A7Z | 1802.38 seconds of verified PCM, one 501.715 ms queue gap and two missed deadlines. The audio result is degraded. |
-| Thermal behavior in that run | Peak 76.464 °C. Equilibrium qualified temporarily but failed the final check. No permanent cooling solution has been validated. |
+| Native C++20 worker, 30-minute clocked sink on the A7Z | 86,514,240 stereo frames matched the archived NPU PCM exactly across 454 cycles. No queue gaps or missed deadlines. Peak 57.970 °C. Rollback and final thermal equilibrium verified. This run did not open the HAT or use tape. |
+| Earlier Python reference worker, same nominal reserve | 1802.38 seconds of verified PCM, one 501.715 ms queue gap and two missed deadlines. That audio result remains degraded. |
+| Thermal behavior in the earlier reference run | Peak 76.464 °C. Equilibrium qualified temporarily but failed the final check. No permanent cooling solution has been validated. |
 | Larger startup reserve | The explicit 1.98-second option with three queue slots passed host tests and an offline replay of the late-block trace. It still needs sustained board validation. The default remains 990 ms with two slots. |
 | Real HDMI PCM retry | 80 seconds, zero XRUNs and a verified completed drain. No receiver was attached, so HDMI audibility remains unverified. |
 | Restoration after the HDMI retry | The guardian restored the requested settings. The controller timed out on the effective CPU ceiling. A later independent read-only check verified restoration. The original error remains part of the result. |

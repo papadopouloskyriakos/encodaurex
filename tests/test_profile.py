@@ -130,6 +130,11 @@ class ProfileTests(unittest.TestCase):
             path.write_text(json.dumps(config))
             loaded = load_config(path)
             self.assertEqual(loaded['seconds'], 1800)
+            self.assertIn('encodaurex.live', worker_command(loaded, root))
+            path.write_text(json.dumps(dict(config, engine='native')))
+            command = worker_command(load_config(path), root)
+            self.assertEqual(Path(command[0]).name, 'encodaurex-play')
+            self.assertEqual(command[1:], [str(root / 'native.json'), str(root / 'evidence')])
             self.assertNotIn('--reference', worker_command(loaded, root))
             self.assertNotIn('--buffered', worker_command(loaded, root))
             path.write_text(json.dumps(dict(config, buffered=True)))
@@ -141,7 +146,8 @@ class ProfileTests(unittest.TestCase):
             for change in ({'seconds': 1801}, {'mode': 'validation30'}, {'gain': 1},
                            {'alsa_device': 'default'}, {'alsa_device': 'null'},
                            {'buffered': 1}, {'buffered': 1.98}, {'startup_reserve_seconds': 2},
-                           {'software_alsa_test': 'yes'}, {'input_sha256': 'wrong'}):
+                           {'software_alsa_test': 'yes'}, {'input_sha256': 'wrong'},
+                           {'engine': 'automatic'}):
                 path.write_text(json.dumps(dict(config, **change)))
                 with self.assertRaises(ValueError):
                     load_config(path)

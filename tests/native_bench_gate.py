@@ -87,6 +87,9 @@ class NativeBench(unittest.TestCase):
         for name, pcm in [('swapped', self.pcm[:,::-1]), ('duplicate',self.pcm[:,[0,0]]),
                           ('missing',self.pcm*np.array([1,0],dtype='<i2')),
                           ('truncated',self.pcm[:48000*8]), ('silence',self.pcm*0),
+                          ('partial-end',self.pcm[:-27840]),
+                          ('no-run-out',self.pcm[:-24000]),
+                          ('short-end-with-silence',np.pad(self.pcm[:-27840],((0,48000),(0,0)))),
                           ('ambiguous',np.concatenate([self.pcm,self.pcm]))]:
             with self.subTest(name=name):
                 result=self.check_capture(name, pcm, 'fail')

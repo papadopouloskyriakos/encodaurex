@@ -180,7 +180,7 @@ Json analyze(const Signal &signal) {
     }
     auto starts = marks(windows, 1000), middles = marks(windows, 1500),
          ends = marks(windows, 2300);
-    size_t first = 0, last = 0, matches = 0;
+    size_t first = 0, last = 0, marker_end = 0, matches = 0;
     double stretch = 1;
     for (auto start : starts)
       for (auto end : ends) {
@@ -197,6 +197,7 @@ Json analyze(const Signal &signal) {
         if (mid) {
           first = start.begin;
           last = end.begin;
+          marker_end = end.end;
           stretch = ratio;
           matches++;
         }
@@ -206,6 +207,9 @@ Json analyze(const Signal &signal) {
                     : "missing start, channel or end marker");
     report["marker_seconds"] = {double(first) / rate, double(last) / rate};
     report["speed_difference_percent"] = (1 / stretch - 1) * 100;
+    require(std::abs(double(marker_end - last) - width * stretch) <= 3 * window &&
+                signal.frames >= last + size_t(std::ceil(width * stretch)) + 3 * window,
+            "incomplete end tone or missing run-out after the tone");
     auto stats_at = [&](double sec, double duration) {
       return measure(signal, first + std::llround(rate * sec * stretch),
                      std::llround(rate * duration * stretch));

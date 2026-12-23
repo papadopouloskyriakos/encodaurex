@@ -8,6 +8,70 @@ reference PCM hash. The existing modem and offline commands are unchanged.
 This is a bounded experimental launch profile. It is not a boot service,
 an unattended daemon or a substitute for confirmed physical cooling.
 
+## Native C++20 worker
+
+Set `"engine": "native"` to use C++ for ECDC parsing, CPU inference, VIPLite
+inference, overlap-add, pacing and PCM output. Omitting `engine` preserves the
+reference Python worker. The native worker does not import Python, NumPy or
+PyTorch. The foreground controller, independent thermal monitor and privileged
+rollback lease still use system Python. Never launch the worker directly or
+run the whole controller with sudo. The browser's **Listen** action runs a
+separate CPU file job and plays in the browser, not on the HAT.
+
+Build on the target with the matching ONNX Runtime and VIPLite v2 SDK headers
+described in [NPU playback](NPU-PLAYBACK.md). Install to a new owner-private
+prefix, not over the active release. On the bench build leave the player
+optional. On a player release require it so a missing SDK fails the build.
+
+```sh
+cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DENCODAUREX_REQUIRE_PLAYER=ON \
+  -DENCODAUREX_ORT_INCLUDE_DIR="$ort_headers" -DENCODAUREX_VIP_INCLUDE_DIR="$vip_headers"
+cmake --build "$build" --target encodaurex-play --parallel 2
+cmake --install "$build" --component Player --prefix "$release"
+```
+
+Keep `runtime/libonnxruntime.so.1.32.0` and its license notices in the
+release prefix. Supply the matching private split graph, CPU fallback graph,
+DFP13 candidate and vendor libraries via the configuration below. These
+assets are not included in Git. The player finds its own decoder library
+relative to its installed executable, not the build directory or caller's
+working directory. No linker-cache or system Python changes are needed.
+
+Run the installed `tools/playback_profile.py` with `--dry-run` first. The
+native worker command must point inside the intended release. Use a new
+output directory for the foreground run. For a release trial with an
+independently archived NPU WAV, verify the guard, PCM, IRQs, timing and
+rollback together from the checkout. This check only reads files.
+
+```sh
+python3 tests/native_profile_receipt.py "$ea_results" "$input" "$reference" playback
+```
+
+Use `validation30` instead of `playback` for the clocked 30-minute run. Add
+`--device hw:V3,0` for a normal direct HAT submission. The WAV and stream
+digest are taken before software gain. Neither proves audibility. Stop on
+a thermal safety abort or driver hang. Do not discard a degraded receipt or
+weaken the profile to make a test pass. Change the foreground `current` link
+only while idle and restored. Keep its previous target for rollback. This
+link does not control `bench-current`, the HAT mixer guard or the web service.
+
+On 23 December 2026 the native 6 kbit/s worker completed 454 fixture cycles
+at the default 990 ms reserve. The clocked sink consumed 86,514,240 stereo
+frames in media order. The combined PCM hash matched 454 repetitions of the
+independently archived hardware WAV. There were 1,816 NPU blocks, 454 CPU
+tails, 1,817 NPU interrupts including warmup, no missed deadlines and no
+queue gaps. The hottest of eight zones reached 57.970 °C. The final thermal
+bin qualified for equilibrium. Protection settings matched before and after,
+the lease rolled back and the original CPU ceiling and DRAM governor were
+read back. This is a sustained NPU and software sink result, not a sustained
+ALSA, listening or tape result.
+
+Separate short 3 and 6 kbit/s runs each returned all 190,560 stereo frames
+byte-for-byte against their own archived hardware WAV. A direct `hw:V3,0`
+check submitted 190,560 frames with software gain 1/16. The ALSA sink
+drained and closed, with no XRUNs or suspends. All mixer controls matched
+the baseline afterwards. This verifies submission, not sound at a speaker.
+
 ## Prepare a private configuration
 
 Use the verified model bundles and isolated CPU runtime described in the

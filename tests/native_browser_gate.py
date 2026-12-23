@@ -39,7 +39,31 @@ def check(page, url, key, artifact_dir, physical=False):
         expect(page.locator('#results')).to_be_visible(timeout=55000);expect(page.locator('#resultsource')).to_have_text('EVIDENCE / CABLE');
         with page.expect_download() as download:page.locator('#export').click()
         download.value.save_as(artifact_dir/'physical-cable.json');expect(page.locator('#verdict')).to_have_text('Clean pass');page.screenshot(path=artifact_dir/'cable-result.png')
-    assert not errors,errors
+        page.locator('[data-view=trial]').click()
+        page.locator('#mode').select_option('cable')
+        page.locator('#run').click();page.locator('#arm button[value=confirm]').click()
+        expect(page.locator('#stop')).to_be_enabled()
+        headers = {'Authorization': 'Bearer ' + key}
+        assert page.request.post(url + '/api/run/simulate', headers=headers).status == 409
+        page.locator('#stop').click()
+        expect(page.locator('#status')).to_contain_text('stopped by operator', timeout=15000)
+        assert page.request.get(url + '/api/state', headers=headers).json()['phase'] == 'stopped'
+    # Simulate only the transport state. Never send a physical command in this check.
+    calls = []
+    page.route('**/api/run/*', lambda route: (calls.append(route.request.url), route.abort()))
+    recorded = {'phase': 'recorded', 'sequence': 24, 'hardware': True, 'operation': 'record',
+                'source': 'Tape · operator selected', 'replay_available': True}
+    page.route('**/api/state', lambda route: route.fulfill(json=recorded))
+    page.reload()
+    expect(page.locator('#mode')).to_have_value('replay')
+    page.locator('#run').click()
+    expect(page.locator('#armTitle')).to_have_text('Rewind, then play')
+    page.locator('#arm button[value=cancel]').click()
+    page.locator('#mode').select_option('record')
+    expect(page.locator('#run')).to_have_text('Send to deck')
+    page.locator('#mode').select_option('replay')
+    expect(page.locator('#run')).to_have_text('Capture replay')
+    assert not calls and not errors, (calls, errors)
 
 
 if __name__=='__main__':

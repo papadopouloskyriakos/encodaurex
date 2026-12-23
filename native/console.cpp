@@ -133,7 +133,9 @@ public:
   }
   Json get() {
     std::lock_guard lock(mutex);
-    return state;
+    auto result = state;
+    result["replay_available"] = recorded;
+    return result;
   }
   void stop() {
     std::lock_guard lock(mutex);

@@ -6,7 +6,7 @@ let key = sessionStorage.getItem("ea-owner") || "",
   view = "trial",
   metricPage = 0,
   lastSequence = -1,
-  awaitingReplay = false,
+  lastRecording = -1,
   pendingAction = "",
   polling = false;
 const copy = {
@@ -156,24 +156,22 @@ const fmt = (value) =>
 function render() {
   let busy = ["running", "stopping"].includes(state.phase);
   renderMusic(busy);
-  if (state.phase === "recorded") awaitingReplay = true;
-  if (
-    awaitingReplay &&
-    state.operation === "replay" &&
-    state.phase === "complete"
-  )
-    awaitingReplay = false;
+  const canReplay = state.replay_available === true;
+  el("mode").querySelector('[value="replay"]').disabled = !canReplay;
+  if (canReplay && state.phase === "recorded" && state.sequence !== lastRecording) {
+    lastRecording = state.sequence;
+    el("mode").value = "replay";
+  }
   let mode = el("mode").value;
-  const actual = mode === "record" && awaitingReplay ? "replay" : mode;
-  const [title, hint, action] = copy[actual];
+  const [title, hint, action] = copy[mode];
   setText("actionTitle", title);
   setText("hint", hint);
   setText("run", busy ? "Trial in progress…" : action);
   setText(
     "step",
-    actual === "replay"
+    mode === "replay"
       ? "03 / REPLAY"
-      : actual === "record"
+      : mode === "record"
       ? "02 / RECORD"
       : "01 / PREPARE"
   );
@@ -182,7 +180,8 @@ function render() {
     busy ||
     !key ||
     (mode === "import" && !el("file").files.length) ||
-    (["record", "cable"].includes(mode) && !state.hardware);
+    (mode === "replay" && !canReplay) ||
+    (["record", "replay", "cable"].includes(mode) && !state.hardware);
   el("mode").disabled = busy;
   el("stop").disabled = !busy || state.phase === "stopping";
   setText(
@@ -299,10 +298,7 @@ el("unlock").onsubmit = async (event) => {
   }
 };
 el("access").addEventListener("cancel", (event) => event.preventDefault());
-el("mode").onchange = () => {
-  if (el("mode").value !== "record") awaitingReplay = false;
-  render();
-};
+el("mode").onchange = render;
 el("file").onchange = render;
 async function job(action) {
   try {
@@ -322,7 +318,6 @@ async function job(action) {
 }
 el("run").onclick = () => {
   let action = el("mode").value;
-  if (action === "record" && awaitingReplay) action = "replay";
   if (["cable", "record", "replay"].includes(action)) {
     pendingAction = action;
     setText("armTitle", copy[action][0]);
