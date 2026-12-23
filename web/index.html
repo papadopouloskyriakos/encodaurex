@@ -4,131 +4,296 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
-    <title>EncodAurex · Tape bench</title>
+    <title>EncodAurex · Control room</title>
     <link rel="icon" href="/mark.svg" />
     <link rel="stylesheet" href="/bench.css" />
-    <script src="/bench.js" defer></script>
+    <script defer src="/bench.js"></script>
   </head>
   <body>
     <div class="shell">
       <header>
-        <a href="/" aria-label="EncodAurex home"
-          ><img src="/mark.svg" alt="" /><strong>EncodAurex</strong></a
-        ><span class="strap">DIGITAL MUSIC. ANALOG TAPE.</span
-        ><span id="linkstate">Not connected</span>
+        <a class="brand" href="/" aria-label="EncodAurex home"
+          ><img src="/mark.svg" alt="" />EncodAurex</a
+        ><span class="edition">TAPE LABORATORY</span
+        ><span id="linkstate">Not connected</span
+        ><button id="lock" class="quiet" disabled>Lock tab</button>
       </header>
       <nav aria-label="Bench views">
-        <button aria-current="page" data-view="trial">01 <b>Trial</b></button
-        ><button data-view="player">02 <b>Player</b></button
-        ><button data-view="results">03 <b>Results</b></button>
+        <button data-view="trial" aria-current="page">
+          <small>01</small> Trial</button
+        ><button data-view="player"><small>02</small> Player</button
+        ><button data-view="results"><small>03</small> Results</button
+        ><button data-view="journal"><small>04</small> Journal</button>
       </nav>
       <main>
-        <div class="heading">
-          <div>
+        <div class="desk">
+          <div class="heading">
             <span class="eyebrow" id="kicker">WORKBENCH / 01</span>
             <h1 id="title">Tape trial</h1>
           </div>
-          <span id="source">No source</span>
-        </div>
-        <section class="instrument" aria-label="Stereo measurement display">
-          <div class="plate">
-            <span>STEREO LEVEL</span><span id="meterlabel">NO MEASUREMENT</span>
-          </div>
-          <canvas
-            id="meters"
-            role="img"
-            aria-label="No measured levels yet"
-          ></canvas>
-          <div class="plate">
-            <span>48 kHz · 2 CHANNELS</span><span>dBFS / RMS</span>
-          </div>
-        </section>
-        <section id="trial" class="workspace">
-          <div class="copy">
-            <span class="eyebrow" id="step">01 / PREPARE</span>
-            <h2 id="actionTitle">Choose a signal path</h2>
-            <p id="hint">
-              Rehearse with the known signal before using a cable or cassette.
-            </p>
-          </div>
-          <div class="controls">
-            <label for="mode">Signal path</label
-            ><select id="mode">
-              <option value="simulate">Simulation · no hardware</option>
-              <option value="import">Import a captured WAV</option>
-              <option value="cable">Physical cable loop</option>
-              <option value="record">Record to cassette</option>
-              <option value="replay" disabled>Capture cassette replay</option></select
-            ><input
-              type="file"
+          <section id="trial" class="workspace" aria-label="Trial controls">
+            <div class="field">
+              <label for="mode">Signal path</label
+              ><select id="mode">
+                <option value="simulate">Simulation · no hardware</option>
+                <option value="import">Import a captured WAV</option>
+                <option value="cable">Physical cable loop</option>
+                <option value="record">Record to cassette</option>
+                <option value="replay" disabled>Capture cassette replay</option>
+              </select>
+            </div>
+            <div class="route" aria-label="Selected signal route">
+              <span id="routeFrom"></span><span aria-hidden="true">⟶</span
+              ><span id="routeTo"></span>
+            </div>
+            <div class="copy">
+              <span class="eyebrow" id="step">01 / PREPARE</span>
+              <h2 id="actionTitle">Rehearse the signal</h2>
+              <p id="hint"></p>
+            </div>
+            <input
               id="file"
+              type="file"
+              aria-label="Captured WAV"
               accept=".wav,audio/wav"
               hidden
-            /><button id="run" class="primary">Run rehearsal</button>
-          </div>
-        </section>
-        <section id="player" class="workspace" hidden>
-          <div class="copy">
-            <span class="eyebrow">FILE / BROWSER MONITOR</span>
-            <h2 id="musicTitle">Trial reference</h2>
-            <p id="musicHint">
-              Listen in this browser. The HAT outputs stay off.
-            </p>
-          </div>
-          <div class="controls">
-            <select aria-label="Player workflow" id="musicMode">
-              <option value="reference">Monitor trial reference</option>
-              <option value="master">Master a WAV to two sides</option>
-              <option value="sides">Recover two side WAVs</option>
-              <option value="listen">Listen to an ECDC file</option>
-            </select>
-            <input
-              type="file"
-              id="musicInput"
-              aria-label="Music source"
-              hidden
             />
+            <div class="actions">
+              <button id="run" class="primary" disabled>Run rehearsal</button
+              ><button class="quiet" id="guideOpen">Setup guide</button>
+            </div>
+          </section>
+          <section
+            id="player"
+            class="workspace"
+            aria-label="Music controls"
+            hidden
+          >
+            <div class="field">
+              <label for="musicMode">Player workflow</label
+              ><select id="musicMode">
+                <option value="reference">Monitor trial reference</option>
+                <option value="master">Master a WAV to two sides</option>
+                <option value="sides">Recover two side WAVs</option>
+                <option value="listen">Listen to an ECDC file</option>
+              </select>
+            </div>
+            <div class="copy">
+              <span class="eyebrow">FILE / BROWSER MONITOR</span>
+              <h2 id="musicTitle">Trial reference</h2>
+              <p id="musicHint"></p>
+            </div>
+            <div id="musicInputs">
+              <input
+                type="file"
+                id="musicInput"
+                aria-label="Music source"
+                hidden
+              /><button class="quiet" id="useDemo" hidden>
+                Use stereo sample
+              </button>
+            </div>
             <select aria-label="Encoding rate" id="musicRate" hidden>
               <option value="6">6 kbit/s stereo</option>
-              <option value="3">3 kbit/s stereo</option>
-            </select>
-            <button id="musicRun" class="primary" hidden>Process music</button>
-            <div id="musicResults" hidden>
+              <option value="3">3 kbit/s stereo</option></select
+            ><button id="musicRun" class="primary" hidden>Process music</button>
+            <div id="musicResults" class="actions" hidden>
               <select id="musicAsset" aria-label="Music result"></select
-              ><button id="saveMusic" class="text">Save file ↓</button
-              ><button id="monitorMusic" class="text">Listen</button>
+              ><button id="saveMusic">Save file ↓</button
+              ><button id="monitorMusic">Listen</button>
             </div>
-            <button id="loadAudio">Load reference</button
-            ><audio id="audio" controls hidden></audio
-            ><button id="downloadWav" class="text">Save trial WAV ↓</button>
-          </div>
-        </section>
-        <section id="results" class="workspace" hidden>
-          <div class="copy">
-            <span class="eyebrow" id="resultsource">BENCH / REPORT</span>
-            <h2 id="verdict">No result yet</h2>
-            <p id="summary">
-              Run or import a trial to inspect the measured evidence.
+            <div class="actions">
+              <button id="loadAudio" class="primary">Load reference</button
+              ><button id="downloadWav">Save trial WAV ↓</button>
+            </div>
+            <audio id="audio" controls hidden></audio>
+          </section>
+          <section
+            id="results"
+            class="workspace"
+            aria-label="Latest trial report"
+            hidden
+          >
+            <div class="copy">
+              <span class="eyebrow" id="resultsource">BENCH / REPORT</span>
+              <h2 id="verdict">No result yet</h2>
+              <p id="summary"></p>
+            </div>
+            <dl id="metrics" class="readings"></dl>
+            <div class="actions" id="reporttools" hidden>
+              <button id="page">Signal metrics →</button
+              ><button id="export">Export JSON ↓</button>
+            </div>
+            <button class="quiet" id="openJournal">Browse run journal →</button>
+          </section>
+          <section
+            id="journal"
+            class="workspace"
+            aria-label="Tab run journal"
+            hidden
+          >
+            <p>
+              Last 12 trial reports seen in this tab. Notes and reports stay
+              here until you lock or close it.
             </p>
-          </div>
-          <div class="controls">
-            <dl id="metrics"></dl>
-            <div id="reporttools" hidden>
-              <button id="page" class="text">More metrics →</button
-              ><button id="export" class="text">Export JSON ↓</button>
+            <div class="field">
+              <label for="journalFilter">Filter by source</label
+              ><select id="journalFilter">
+                <option value="">All sources</option>
+                <option>Simulation</option>
+                <option>Imported WAV</option>
+                <option>Cable</option>
+                <option>Tape · operator selected</option>
+              </select>
+            </div>
+            <div class="field" id="journalPick">
+              <label for="journalRun">Saved report</label
+              ><select id="journalRun"></select>
+            </div>
+            <p id="journalEmpty" hidden>No reports match this source.</p>
+            <div id="journalDetail">
+              <div id="journalReceipt" class="receipt"></div>
+              <label for="runNote">Operator note</label
+              ><input
+                id="runNote"
+                maxlength="160"
+                placeholder="Tape side, deck level, or what changed…"
+              />
+              <div class="actions">
+                <button id="compareOpen">Compare runs</button
+                ><button id="journalExport">Export entry ↓</button>
+              </div>
+            </div>
+          </section>
+        </div>
+        <button id="inspectOpen" hidden>
+          Signal inspector <span aria-hidden="true">↗</span>
+        </button>
+        <aside class="rack" id="rack" aria-label="Signal inspector">
+          <div class="rackInner">
+            <div class="face">
+              <div class="faceTop">
+                <span>EA / STEREO TRANSPORT</span
+                ><span id="plateMode">STANDBY</span>
+              </div>
+              <svg
+                id="cassette"
+                viewBox="0 0 420 150"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <defs>
+                  <g id="hub">
+                    <circle r="19" fill="#18272a" />
+                    <circle
+                      r="13"
+                      fill="none"
+                      stroke="#b8baab"
+                      stroke-width="6"
+                      stroke-dasharray="7 7"
+                    />
+                    <circle r="6" fill="#b8baab" />
+                  </g>
+                </defs>
+                <path
+                  d="M38 16H382Q390 16 390 24V126Q390 134 382 134H38Q30 134 30 126V24Q30 16 38 16Z"
+                  fill="#24353a"
+                  stroke="#64716a"
+                  stroke-width="1.5"
+                />
+                <path d="M47 24h326v83H47z" fill="#d8d7bd" />
+                <path d="M47 30h326v4H47z" fill="#df6147" />
+                <path d="M47 36h326v2H47z" fill="#cc8649" />
+                <rect
+                  x="94"
+                  y="44"
+                  width="232"
+                  height="55"
+                  rx="27"
+                  fill="#44534e"
+                />
+                <rect
+                  x="97"
+                  y="47"
+                  width="226"
+                  height="49"
+                  rx="24"
+                  fill="#121e23"
+                />
+                <circle cx="129" cy="71" r="22" fill="#89958c" />
+                <circle cx="291" cy="71" r="22" fill="#89958c" />
+                <g transform="translate(129 71)">
+                  <use class="hub" href="#hub" />
+                </g>
+                <g transform="translate(291 71)">
+                  <use class="hub" href="#hub" />
+                </g>
+                <rect
+                  x="164"
+                  y="58"
+                  width="92"
+                  height="26"
+                  rx="3"
+                  fill="#75867b"
+                />
+                <path d="M167 60h86v6h-86z" fill="#33423c" />
+                <path d="M170 78h80" stroke="#d6ba8e" />
+                <path d="M210 58v26" stroke="#9caa9c" />
+                <path
+                  d="M105 133l10-20h190l10 20"
+                  fill="#314247"
+                  stroke="#657069"
+                />
+                <g fill="#111f24">
+                  <circle cx="139" cy="124" r="4" />
+                  <circle cx="281" cy="124" r="4" />
+                </g>
+                <g fill="#718078">
+                  <circle cx="40" cy="124" r="2" />
+                  <circle cx="380" cy="124" r="2" />
+                </g>
+              </svg>
+              <div class="faceBottom">
+                <span>Digital music. Analog tape.</span><span>EA—01</span>
+              </div>
+            </div>
+            <div class="scope">
+              <div class="scopeHead">
+                <h2>Signal inspector</h2>
+                <div class="seg" aria-label="Display mode">
+                  <button id="showLevels" aria-pressed="true">Levels</button
+                  ><button id="showTrace" aria-pressed="false">Trace</button>
+                </div>
+              </div>
+              <div class="scaleLabel">
+                <span id="meterlabel">NO MEASUREMENT</span><span>dBFS</span>
+              </div>
+              <canvas
+                id="meters"
+                role="img"
+                aria-label="No measured levels yet"
+              ></canvas>
+              <div class="rackline">
+                <span>Report source</span><strong id="source">No source</strong>
+              </div>
+              <div class="rackline">
+                <span>Audio interface</span
+                ><strong id="hatState">Unknown</strong>
+              </div>
             </div>
           </div>
-        </section>
+        </aside>
       </main>
       <footer>
-        <span id="status" role="status">Connect to the owner console.</span
+        <span class="eyebrow">TRANSPORT</span
+        ><span id="status" role="status">Connect to the owner console.</span
         ><button id="stop" disabled>■ &nbsp; Stop</button>
       </footer>
     </div>
-    <dialog id="access">
+    <dialog id="access" aria-labelledby="accessTitle">
       <form id="unlock">
-        <span class="eyebrow">OWNER CONSOLE</span>
-        <h2>Connect to your bench</h2>
+        <span class="eyebrow">ENCODAUREX / OWNER ACCESS</span>
+        <h2 id="accessTitle">Unlock the bench</h2>
         <p>
           Enter the owner key from your Cubie. It stays in this browser tab.
         </p>
@@ -136,7 +301,8 @@
         ><input
           id="key"
           type="password"
-          autocomplete="off"
+          name="owner-key"
+          autocomplete="current-password"
           required
           maxlength="64"
         />
@@ -144,16 +310,48 @@
         <button class="primary">Connect</button>
       </form>
     </dialog>
-    <dialog id="arm">
+    <dialog id="arm" aria-labelledby="armTitle">
       <form method="dialog">
         <span class="eyebrow">PHYSICAL HARDWARE</span>
         <h2 id="armTitle">Confirm the signal path</h2>
         <p id="armHint"></p>
-        <div>
+        <div class="actions">
           <button value="cancel" autofocus>Cancel</button
           ><button value="confirm" class="primary">Confirm and start</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="guide" aria-labelledby="guideTitle">
+      <span class="eyebrow">OPERATOR GUIDE</span>
+      <h2 id="guideTitle">Setup guide</h2>
+      <p id="guideRoute"></p>
+      <ol id="guideList"></ol>
+      <p class="fine">
+        This guide does not arm the hardware or operate the deck.
+      </p>
+      <button data-close="guide">Done</button>
+    </dialog>
+    <dialog id="compare" aria-labelledby="compareTitle">
+      <span class="eyebrow">JOURNAL / COMPARISON</span>
+      <h2 id="compareTitle">Compare runs</h2>
+      <p id="compareCurrent"></p>
+      <label for="baseline">Compare against</label
+      ><select id="baseline"></select>
+      <table>
+        <thead>
+          <tr>
+            <th>Metric</th>
+            <th>Selected</th>
+            <th>Baseline</th>
+          </tr>
+        </thead>
+        <tbody id="compareBody"></tbody>
+      </table>
+      <button data-close="compare">Done</button>
+    </dialog>
+    <dialog id="scopeDialog" aria-label="Signal inspector">
+      <div id="mobileInstrument"></div>
+      <button data-close="scopeDialog">Done</button>
     </dialog>
   </body>
 </html>

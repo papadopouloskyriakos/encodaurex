@@ -26,7 +26,8 @@ in your browser. For a remote console forward the **same** port over owner
 SSH or use the [optional LAN HTTPS listener](#lan-access). Do not expose
 the console to the internet or include the key in the URL.
 The browser needs no external assets. Refreshing does not restart a job.
-Only the last job is kept in memory. Export its JSON before the next job.
+The Cubie keeps only the last job in memory. Save music files before the
+next job. The browser also keeps a short trial journal for the current tab.
 The Player tab plays into the browser, not the HAT. Input files are
 never accepted as proof of physical tape. Raw media is not kept in Git.
 
@@ -41,10 +42,32 @@ the absolute path of your trusted native ONNX Runtime library. Use
 the same input and model and no output path. Pipe PCM only from stdout.
 The prepared model and weights are not distributed in the source repository.
 
+## Use the control room
+
+**Trial** shows the selected signal route before you run anything. **Setup guide**
+explains the connections and manual steps for that route. Opening a guide or
+switching views never starts a job. Physical actions still need confirmation.
+
+**Results** shows the latest trial report returned by the bench. **Levels**
+shows the measured tone RMS for each channel. **Trace** shows the stereo
+capture envelope from start to finish. Neither is a live input monitor.
+On a phone, open **Signal inspector** to see these without leaving the controls.
+
+**Journal** keeps the last 12 completed trial reports observed in this tab,
+including analyzed failures. Filter by source, add a short note, compare two
+reports or export a single entry with its note and original JSON. Jobs that
+produced no analyzer report do not create an entry. The inspector follows the
+selected entry in Journal. A dash means unavailable, not zero. Archive useful
+entries before locking or closing the tab. **Lock tab** forgets the key and
+the local journal. It does not stop an ongoing job or delete the Cubie's
+latest result. Signing in again can retrieve that result.
+
 ## Work with music
 
 Select **Player**. **Master a WAV** accepts a 48 kHz stereo PCM clip up to
-12 seconds. Choose 3 or 6 kbit/s and save the two side WAVs. To check them,
+12 seconds. **Use stereo sample** supplies a one-second 48 kHz WAV with a
+440 Hz tone on the left followed by 660 Hz on the right. Selecting it neither
+uploads nor plays it. Choose 3 or 6 kbit/s and save the two side WAVs. To check them,
 select **Recover two side WAVs** and choose both files together in either
 order. Save the reconstructed WAV, compressed file or report before starting
 another job. **Listen to an ECDC file** decodes on the bench and plays in the
@@ -165,10 +188,11 @@ remain independent checks. A missing field on failure is unknown, not zero.
 ```sh
 ENCODAUREX_NATIVE="$bench" python3 tests/native_bench_gate.py -v
 python3 tests/native_browser_gate.py http://127.0.0.1:8473 "$run/owner.key" "$run/screens"
+python3 tests/control_room_browser_gate.py http://127.0.0.1:8473 "$run/owner.key"
 ```
 
-The first gate needs NumPy. The second needs Playwright and Chromium.
-Neither opens a hardware device by default. Add `--physical` only for a
+The native gate needs NumPy. The browser gates need Playwright and Chromium.
+None opens a hardware device by default. Add `--physical` to the native browser gate only for a
 guarded Cubie with the cable already connected. The Python test tools are
 not dependencies of the deployed console.
 

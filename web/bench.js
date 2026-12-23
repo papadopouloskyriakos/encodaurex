@@ -1,6 +1,6 @@
 "use strict";
 const el = (id) => document.getElementById(id),
-  views = ["trial", "player", "results"];
+  views = ["trial", "player", "results", "journal"];
 let key = sessionStorage.getItem("ea-owner") || "",
   state = {},
   view = "trial",
@@ -8,11 +8,16 @@ let key = sessionStorage.getItem("ea-owner") || "",
   lastSequence = -1,
   lastRecording = -1,
   pendingAction = "",
-  polling = false;
+  polling = false,
+  stateEpoch = 0,
+  online = false,
+  submitting = false,
+  display = "levels";
+const isBusy = () => ["running", "stopping"].includes(state.phase);
 const copy = {
   simulate: [
-    "Choose a signal path",
-    "Rehearse with the known signal before using a cable or cassette.",
+    "Rehearse the signal",
+    "Decode the 4,097-byte reference before connecting a cable or cassette. No audio leaves the bench.",
     "Run rehearsal",
   ],
   import: [
@@ -55,8 +60,11 @@ function showView(next) {
       trial: "Tape trial",
       player: "Music player",
       results: "Trial results",
+      journal: "Run journal",
     }[view]
   );
+  if (view === "journal") renderJournal();
+  updateInspector();
 }
 document
   .querySelectorAll("[data-view]")
@@ -67,6 +75,12 @@ async function api(path, options = {}) {
     headers: { Authorization: "Bearer " + key, ...options.headers },
   });
   if (response.status === 401) {
+    online = false;
+    state = {};
+    entries = [];
+    sessionStorage.removeItem("ea-journal");
+    sessionStorage.removeItem("ea-last-receipt");
+    clearAudio();
     key = "";
     sessionStorage.removeItem("ea-owner");
     if (!el("access").open) el("access").showModal();
@@ -85,6 +99,7 @@ function meter() {
   const canvas = el("meters"),
     rect = canvas.getBoundingClientRect(),
     scale = devicePixelRatio || 1;
+  if (!rect.width || !rect.height) return;
   canvas.width = Math.round(rect.width * scale);
   canvas.height = Math.round(rect.height * scale);
   const ctx = canvas.getContext("2d");
@@ -93,10 +108,46 @@ function meter() {
     h = rect.height,
     left = 26,
     right = w - 15,
-    levels = state.report?.tone_dbfs || null;
+    report = inspectorReport(),
+    levels = report?.tone_dbfs || null;
   ctx.font = "10px monospace";
   ctx.fillStyle = "#b0c0c1";
   ctx.textAlign = "center";
+  if (display === "trace") {
+    const envelope = report?.envelope_dbfs;
+    for (const side of [0, 1]) {
+      const top = (side * h) / 2 + 5,
+        bottom = top + h / 2 - 11;
+      ctx.fillStyle = "#b5c3bc";
+      ctx.fillText(side ? "R" : "L", 8, (top + bottom) / 2 + 3);
+      ctx.fillStyle = "#20383e";
+      ctx.fillRect(left, top, right - left, bottom - top);
+      if (!envelope?.length) continue;
+      ctx.strokeStyle = side ? "#ffb24c" : "#82d1c0";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      envelope.forEach((pair, index) => {
+        const x =
+          left + (index * (right - left)) / Math.max(1, envelope.length - 1);
+        const y =
+          top - (Math.max(-90, Math.min(0, pair[side])) * (bottom - top)) / 90;
+        if (index) ctx.lineTo(x, y);
+        else ctx.moveTo(x, y);
+      });
+      ctx.stroke();
+    }
+    setText(
+      "meterlabel",
+      envelope?.length ? "L / R ENVELOPE · −90 TO 0 dBFS" : "NO TRACE"
+    );
+    canvas.setAttribute(
+      "aria-label",
+      envelope?.length
+        ? `Stereo capture envelope, ${envelope.length} time bins per channel, from start to end.`
+        : "No captured trace yet"
+    );
+    return;
+  }
   for (let db = -72; db <= 0; db += 12) {
     let x = left + ((db + 72) / 72) * (right - left);
     ctx.fillText(String(db), x, h * 0.2);
@@ -121,22 +172,12 @@ function meter() {
     }
     ctx.fillStyle = "#b0c0c1";
   }
-  setText("meterlabel", levels ? "MEASURED · LAST TRIAL" : "NO MEASUREMENT");
-  const envelope = state.report?.envelope_dbfs;
-  if (envelope?.length) {
-    for (let side = 0; side < 2; side++) {
-      ctx.strokeStyle = side ? "#ffb24c" : "#69d2be";
-      ctx.beginPath();
-      for (let idx = 0; idx < envelope.length; idx++) {
-        const x = left + (idx * (right - left)) / (envelope.length - 1);
-        const raw = Math.max(-90, Math.min(0, envelope[idx][side]));
-        const y = h * 0.98 - ((raw + 90) * h * 0.15) / 90;
-        if (idx) ctx.lineTo(x, y);
-        else ctx.moveTo(x, y);
-      }
-      ctx.stroke();
-    }
-  }
+  setText(
+    "meterlabel",
+    levels
+      ? `TONE RMS · L ${levels[0].toFixed(1)} / R ${levels[1].toFixed(1)}`
+      : "NO MEASUREMENT"
+  );
   canvas.setAttribute(
     "aria-label",
     levels
@@ -154,15 +195,21 @@ const fmt = (value) =>
     ? Number(value.toFixed(2)).toString()
     : String(value);
 function render() {
-  let busy = ["running", "stopping"].includes(state.phase);
+  const busy = isBusy() || submitting;
   renderMusic(busy);
   const canReplay = state.replay_available === true;
   el("mode").querySelector('[value="replay"]').disabled = !canReplay;
-  if (canReplay && state.phase === "recorded" && state.sequence !== lastRecording) {
+  if (
+    canReplay &&
+    state.phase === "recorded" &&
+    state.sequence !== lastRecording
+  ) {
     lastRecording = state.sequence;
     el("mode").value = "replay";
   }
   let mode = el("mode").value;
+  setText("routeFrom", setup[mode][0]);
+  setText("routeTo", setup[mode][1]);
   const [title, hint, action] = copy[mode];
   setText("actionTitle", title);
   setText("hint", hint);
@@ -178,26 +225,30 @@ function render() {
   el("file").hidden = mode !== "import";
   el("run").disabled =
     busy ||
-    !key ||
+    !online ||
     (mode === "import" && !el("file").files.length) ||
     (mode === "replay" && !canReplay) ||
     (["record", "replay", "cable"].includes(mode) && !state.hardware);
   el("mode").disabled = busy;
-  el("stop").disabled = !busy || state.phase === "stopping";
+  el("stop").disabled = !online || !isBusy() || state.phase === "stopping";
+  el("lock").disabled = !key;
+  document.body.classList.toggle("connected", online);
+  document.body.classList.toggle("working", online && isBusy());
   setText(
-    "source",
-    state.source === "none" || !state.source ? "No source" : state.source
+    "hatState",
+    !online ? "Unknown" : state.hardware ? "ULTRA V3 detected" : "Not detected"
   );
   setText(
-    "linkstate",
-    key && state.phase ? "Owner connected" : "Not connected"
+    "plateMode",
+    !online ? "OFFLINE" : isBusy() ? "PROCESSING" : "STANDBY"
   );
+  setText("linkstate", online ? "Owner connected" : "Not connected");
   let report = state.report;
   setText(
     "status",
     state.detail ||
       {
-        ready: "Ready. No audio device is running.",
+        ready: "Ready for a trial.",
         running: "Job running on the bench.",
         recorded: "Signal sent. Stop and rewind the deck.",
         stopping: "Stopping and restoring the bench…",
@@ -207,17 +258,7 @@ function render() {
       }[state.phase] ||
       "Connect to the owner console."
   );
-  setText(
-    "verdict",
-    report
-      ? {
-          pass_clean: "Clean pass",
-          pass_repaired: "Pass with repair",
-          pass_with_loss: "Pass with packet loss",
-          fail: "Trial did not pass",
-        }[report.verdict]
-      : "No result yet"
-  );
+  setText("verdict", report ? verdict(report) : "No result yet");
   setText(
     "resultsource",
     report ? `EVIDENCE / ${state.source.toUpperCase()}` : "BENCH / REPORT"
@@ -258,25 +299,39 @@ function render() {
     }
   }
   el("reporttools").hidden = !report;
-  meter();
+  setText("page", metricPage ? "Recovery metrics →" : "Signal metrics →");
+  if (view === "journal") renderJournal();
+  updateInspector();
+}
+function receiveState(next, navigate = true) {
+  online = true;
+  state = next;
+  if (!state.report) resetReceipt();
+  if (state.report && state.sequence !== lastSequence) {
+    remember();
+    metricPage = 0;
+    lastSequence = state.sequence;
+    if (navigate && view === "trial") showView("results");
+  }
+  render();
 }
 async function refresh() {
   if (!key || polling) return;
   polling = true;
+  const epoch = stateEpoch;
   try {
     const next = await (await api("state")).json();
+    if (epoch !== stateEpoch) return;
     const changed = JSON.stringify(next) !== JSON.stringify(state);
-    if (changed) {
-      state = next;
-      if (state.report && state.sequence !== lastSequence) {
-        metricPage = 0;
-        lastSequence = state.sequence;
-        showView("results");
-      }
-      render();
-    }
+    if (changed || !online) receiveState(next);
   } catch (error) {
-    setText("status", error.message);
+    if (epoch !== stateEpoch) return;
+    online = false;
+    render();
+    setText(
+      "status",
+      key ? "Bench unreachable. Waiting to reconnect…" : error.message
+    );
   } finally {
     polling = false;
   }
@@ -285,11 +340,12 @@ el("unlock").onsubmit = async (event) => {
   event.preventDefault();
   key = el("key").value.trim();
   try {
-    state = await (await api("state")).json();
+    const next = await (await api("state")).json();
     sessionStorage.setItem("ea-owner", key);
     el("key").value = "";
     el("access").close();
-    render();
+    setText("authError", "");
+    receiveState(next, false);
   } catch {
     setText(
       "authError",
@@ -301,6 +357,9 @@ el("access").addEventListener("cancel", (event) => event.preventDefault());
 el("mode").onchange = render;
 el("file").onchange = render;
 async function job(action) {
+  if (submitting || isBusy() || !online) return;
+  submitting = true;
+  stateEpoch++;
   try {
     el("run").disabled = true;
     const upload = action === "import" ? el("file").files[0] : null;
@@ -308,13 +367,15 @@ async function job(action) {
       throw Error("Choose a capture no longer than 120 seconds.");
     let options = { method: "POST", headers: { "X-Bench-Arm": action } };
     if (upload) options.body = upload;
-    state = await (await api("run/" + action, options)).json();
-    render();
-    await refresh();
+    receiveState(await (await api("run/" + action, options)).json());
   } catch (error) {
+    submitting = false;
     render();
     setText("status", error.message);
+    return;
   }
+  submitting = false;
+  render();
 }
 el("run").onclick = () => {
   let action = el("mode").value;
@@ -331,8 +392,8 @@ el("arm").onclose = () => {
 };
 el("stop").onclick = async () => {
   try {
-    await api("stop", { method: "POST" });
-    await refresh();
+    stateEpoch++;
+    receiveState(await (await api("stop", { method: "POST" })).json());
   } catch (error) {
     setText("status", error.message);
   }
@@ -422,6 +483,8 @@ function renderMusic(busy) {
   );
   const input = el("musicInput");
   input.hidden = reference;
+  el("useDemo").hidden = mode !== "master";
+  el("useDemo").disabled = busy;
   input.multiple = mode === "sides";
   input.accept = mode === "listen" ? ".ecdc" : ".wav,audio/wav";
   el("loadAudio").hidden = !reference || !el("audio").hidden;
@@ -436,7 +499,7 @@ function renderMusic(busy) {
   el("musicRun").hidden = reference;
   if (!reference) setText("musicRun", busy ? "Processing…" : entry[2]);
   el("musicRun").disabled =
-    !key ||
+    !online ||
     busy ||
     !state.music_available ||
     input.files.length !== (mode === "sides" ? 2 : 1);
@@ -461,6 +524,9 @@ el("musicMode").onchange = () => {
 el("musicInput").onchange = render;
 el("musicAsset").onchange = render;
 el("musicRun").onclick = async () => {
+  if (submitting || isBusy() || !online) return;
+  submitting = true;
+  stateEpoch++;
   const mode = el("musicMode").value,
     files = el("musicInput").files;
   try {
@@ -481,9 +547,13 @@ el("musicRun").onclick = async () => {
     ).json();
     render();
   } catch (error) {
+    submitting = false;
     render();
     setText("status", error.message);
+    return;
   }
+  submitting = false;
+  render();
 };
 async function musicFile(listen) {
   try {
@@ -515,8 +585,309 @@ if (
 el("musicMode").addEventListener("change", () =>
   sessionStorage.setItem("ea-music-mode", el("musicMode").value)
 );
+
+const setup = {
+  simulate: [
+    "Reference WAV",
+    "Native analyzer",
+    "Leave all audio cables as they are.",
+    "Run the rehearsal and check for 4,097 exact bytes.",
+    "Use this result as a baseline in the journal.",
+  ],
+  import: [
+    "Captured WAV",
+    "Native analyzer",
+    "Choose uncompressed stereo PCM at 48 kHz, 16 or 32 bits.",
+    "Keep both markers and the untrimmed ending. Use 5 to 120 seconds.",
+    "Note where the capture came from. Import does not prove a tape path.",
+  ],
+  cable: [
+    "HAT headphone out",
+    "HAT line-in",
+    "Connect the two HAT jacks with a stereo cable. Leave J3 unused.",
+    "Close other audio clients and leave input monitoring off.",
+    "Run the trial and inspect channel order, clipping and byte recovery.",
+  ],
+  record: [
+    "HAT headphone out",
+    "Deck AUX in",
+    "Load a blank C60 and wind beyond the clear leader.",
+    "Connect HAT headphone out to deck AUX in. Leave input monitoring off.",
+    "Press Record on the deck before sending the signal. Stop the deck afterward.",
+  ],
+  replay: [
+    "Deck headphone out",
+    "HAT line-in",
+    "Stop and rewind to before the tones.",
+    "Connect deck headphone out to HAT line-in. Do not monitor line-in back to the output.",
+    "Start the 25-second capture, then press Play on the deck. Stop the deck afterward.",
+  ],
+};
+el("guideOpen").onclick = () => {
+  const [from, to, ...steps] = setup[el("mode").value];
+  setText("guideRoute", `${from} → ${to}`);
+  el("guideList").replaceChildren(
+    ...steps.map((step) => {
+      const item = document.createElement("li");
+      item.textContent = step;
+      return item;
+    })
+  );
+  el("guide").showModal();
+};
+document.querySelectorAll("[data-close]").forEach((button) => {
+  button.onclick = () => el(button.dataset.close).close();
+});
+
+function verdict(report) {
+  return (
+    {
+      pass_clean: "Clean pass",
+      pass_repaired: "Pass with repair",
+      pass_with_loss: "Pass with packet loss",
+      fail: "Trial did not pass",
+    }[report.verdict] || "Unclassified"
+  );
+}
+function readJournal() {
+  if (!key) return [];
+  try {
+    const saved = JSON.parse(sessionStorage.getItem("ea-journal"));
+    return Array.isArray(saved)
+      ? saved.filter((entry) => entry?.report && entry?.id).slice(0, 12)
+      : [];
+  } catch {
+    return [];
+  }
+}
+let entries = readJournal();
+function saveJournal() {
+  try {
+    sessionStorage.setItem("ea-journal", JSON.stringify(entries));
+  } catch {
+    setText(
+      "status",
+      "Tab storage is full. Export the report before reloading."
+    );
+  }
+}
+function remember() {
+  const report = state.report,
+    newest = entries[0];
+  if (!report || !online || !["complete", "failed"].includes(state.phase))
+    return;
+  if (
+    newest &&
+    sessionStorage.getItem("ea-last-receipt") === newest.id &&
+    newest.sequence === state.sequence &&
+    JSON.stringify(newest.report) === JSON.stringify(report)
+  )
+    return;
+  entries.unshift({
+    id: crypto.randomUUID(),
+    observed: new Date().toISOString(),
+    sequence: state.sequence,
+    source: report.source,
+    report,
+    note: "",
+  });
+  entries.length = Math.min(entries.length, 12);
+  saveJournal();
+  sessionStorage.setItem("ea-last-receipt", entries[0].id);
+}
+function resetReceipt() {
+  lastSequence = -1;
+  sessionStorage.removeItem("ea-last-receipt");
+}
+const selectedEntry = () =>
+  entries.find((entry) => entry.id === el("journalRun").value);
+const entryLabel = (entry) =>
+  `#${entry.sequence} · ${entry.source} · ${new Date(
+    entry.observed
+  ).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  })}`;
+function renderJournal() {
+  const previous = el("journalRun").value;
+  const visible = entries.filter(
+    (entry) =>
+      !el("journalFilter").value || entry.source === el("journalFilter").value
+  );
+  const options = visible.map(
+    (entry) => new Option(entryLabel(entry), entry.id)
+  );
+  el("journalRun").replaceChildren(...options);
+  if (visible.some((entry) => entry.id === previous))
+    el("journalRun").value = previous;
+  const entry = selectedEntry();
+  el("journalPick").hidden = el("journalDetail").hidden = !entry;
+  el("journalEmpty").hidden = !!entry;
+  if (entry) {
+    setText(
+      "journalReceipt",
+      `${verdict(entry.report)} · ${fmt(entry.report.recovered_bytes)} / ${fmt(
+        entry.report.expected_bytes
+      )} bytes`
+    );
+    if (el("runNote").value !== entry.note) el("runNote").value = entry.note;
+    el("compareOpen").disabled = entries.length < 2;
+  }
+}
+el("journalFilter").onchange = el("journalRun").onchange = () => {
+  renderJournal();
+  updateInspector();
+};
+el("runNote").oninput = () => {
+  const entry = selectedEntry();
+  if (entry) {
+    entry.note = el("runNote").value;
+    saveJournal();
+  }
+};
+el("openJournal").onclick = () => showView("journal");
+el("journalExport").onclick = () => {
+  const entry = selectedEntry();
+  if (entry)
+    download(
+      new Blob([JSON.stringify(entry, null, 2) + "\n"], {
+        type: "application/json",
+      }),
+      `encodaurex-run-${entry.sequence}.json`
+    );
+};
+function compareEntries() {
+  const current = selectedEntry(),
+    base = entries.find((entry) => entry.id === el("baseline").value);
+  if (!current || !base) {
+    el("compare").close();
+    return;
+  }
+  setText("compareCurrent", `Selected ${entryLabel(current)}`);
+  const metrics = [
+    ["Verdict", verdict],
+    ["Recovered bytes", (report) => report.recovered_bytes],
+    ["Repairs", (report) => report.repaired_blocks],
+    ["Missing packets", (report) => report.missing_packets?.length],
+    ["Clipped samples", (report) => report.clipped_samples],
+    ["Speed offset (%)", (report) => report.speed_difference_percent],
+    ["Channel order", (report) => report.channel_order],
+  ];
+  el("compareBody").replaceChildren(
+    ...metrics.map(([name, get]) => {
+      const row = document.createElement("tr");
+      const heading = document.createElement("th");
+      heading.scope = "row";
+      heading.textContent = name;
+      row.append(heading);
+      for (const entry of [current, base])
+        row.insertCell().textContent = fmt(get(entry.report));
+      return row;
+    })
+  );
+}
+el("compareOpen").onclick = () => {
+  const others = entries.filter((entry) => entry !== selectedEntry());
+  if (!others.length) return;
+  el("baseline").replaceChildren(
+    ...others.map((entry) => new Option(entryLabel(entry), entry.id))
+  );
+  compareEntries();
+  el("compare").showModal();
+};
+el("baseline").onchange = compareEntries;
+function inspectorReport() {
+  return view === "journal" ? selectedEntry()?.report : state.report;
+}
+function updateInspector() {
+  setText("source", inspectorReport()?.source || "No source");
+  meter();
+}
+for (const [id, name] of [
+  ["showTrace", "trace"],
+  ["showLevels", "levels"],
+]) {
+  el(id).onclick = () => {
+    display = name;
+    el("showTrace").setAttribute("aria-pressed", String(display === "trace"));
+    el("showLevels").setAttribute("aria-pressed", String(display === "levels"));
+    meter();
+  };
+}
+
+el("useDemo").onclick = () => {
+  const rate = 48000,
+    bytes = rate * 4,
+    buffer = new ArrayBuffer(44 + bytes),
+    data = new DataView(buffer);
+  const tag = (offset, text) =>
+    [...text].forEach((letter, index) =>
+      data.setUint8(offset + index, letter.charCodeAt(0))
+    );
+  tag(0, "RIFF");
+  data.setUint32(4, 36 + bytes, true);
+  tag(8, "WAVE");
+  tag(12, "fmt ");
+  data.setUint32(16, 16, true);
+  data.setUint16(20, 1, true);
+  data.setUint16(22, 2, true);
+  data.setUint32(24, rate, true);
+  data.setUint32(28, rate * 4, true);
+  data.setUint16(32, 4, true);
+  data.setUint16(34, 16, true);
+  tag(36, "data");
+  data.setUint32(40, bytes, true);
+  for (let frame = 0; frame < rate; frame++) {
+    const right = frame >= rate / 2,
+      time = (frame % (rate / 2)) / rate;
+    const envelope = Math.min(1, time * 150, (0.5 - time) * 150);
+    const sample = Math.round(
+      5120 * envelope * Math.sin(2 * Math.PI * (right ? 660 : 440) * time)
+    );
+    data.setInt16(44 + 4 * frame + (right ? 2 : 0), sample, true);
+  }
+  const files = new DataTransfer();
+  files.items.add(
+    new File([buffer], "left-right-check.wav", { type: "audio/wav" })
+  );
+  el("musicInput").files = files.files;
+  render();
+  setText(
+    "status",
+    "Sample selected. One second, left then right. Ready to master."
+  );
+};
+el("lock").onclick = () => {
+  for (const name of [
+    "ea-owner",
+    "ea-journal",
+    "ea-music-mode",
+    "ea-last-receipt",
+  ])
+    sessionStorage.removeItem(name);
+  location.reload();
+};
+const narrow = matchMedia("(max-width: 760px)");
+const instrument = document.querySelector(".rackInner");
+function inspectorLayout() {
+  el("rack").hidden = narrow.matches;
+  el("inspectOpen").hidden = !narrow.matches;
+  if (!narrow.matches && el("scopeDialog").open) el("scopeDialog").close();
+  el(narrow.matches ? "mobileInstrument" : "rack").append(instrument);
+}
+el("inspectOpen").onclick = () => {
+  el("scopeDialog").showModal();
+  updateInspector();
+};
+narrow.addEventListener("change", inspectorLayout);
+inspectorLayout();
 showView("trial");
 render();
 if (!key) el("access").showModal();
 else refresh();
-setInterval(refresh, 450);
+async function poll() {
+  if (!el("access").open && !submitting) await refresh();
+  setTimeout(poll, isBusy() ? 450 : document.hidden ? 5000 : 1500);
+}
+setTimeout(poll, 450);

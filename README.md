@@ -28,6 +28,8 @@ left and right markers arrived on the correct channels with about 40 dB of
 conservative separation at the tested level. No cassette was involved.
 The native player can also master a short music clip to two virtual sides,
 recover them in either order and play the decoded result in the owner’s browser.
+The [control room](docs/NATIVE-BENCH.md#use-the-control-room) adds wiring guides,
+stereo measurements and a tab-local journal for comparing trial reports.
 See the [native tape bench and first C60 procedure](docs/NATIVE-BENCH.md). The [earlier shutdown
 note](docs/HARDWARE-2026-12-20.md) records the original incident.
 
