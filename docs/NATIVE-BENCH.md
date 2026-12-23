@@ -23,7 +23,8 @@ run=$(mktemp -d)
 
 Open `http://127.0.0.1:8473` and enter the contents of the private owner key
 in your browser. For a remote console forward the **same** port over owner
-SSH. Do not bind a public reverse proxy or include the key in the URL.
+SSH or use the [optional LAN HTTPS listener](#lan-access). Do not expose
+the console to the internet or include the key in the URL.
 The browser needs no external assets. Refreshing does not restart a job.
 Only the last job is kept in memory. Export its JSON before the next job.
 The Player tab plays into the browser, not the HAT. Input files are
@@ -101,6 +102,32 @@ The separate `bench-current` link selects the web bench. It does not select
 the existing NPU player. Stopping `encodaurex-bench.service` disables the
 web interface. The guard is a separate unprivileged system service. Never
 stop the guard or change the release while its `armed` file exists.
+
+## LAN access
+
+Open `https://<Cubie LAN name or IPv4 address>:8473` and enter the same
+owner key. The sign-in page is visible on the selected subnet. Operations,
+reports and media still require the key. A browser that does not trust
+the TLS certificate will warn. Verify the SHA-256 certificate fingerprint
+over trusted SSH before entering the key. Never enter it over plain LAN HTTP.
+
+The optional `encodaurex-lan.service` runs a dedicated HAProxy instance.
+It listens only on the configured LAN IPv4 address, checks the client subnet
+and accepts only the configured host and matching HTTPS origin. The existing
+loopback service and SSH tunnel remain available independently. No router
+port forwarding, public proxy, audio restart or firewall change is needed.
+
+For a new installation, use the [proxy configuration](../hardware/cubie-a7z/ultra-v3/encodaurex-lan.cfg)
+with HAProxy 3 and the [systemd unit](../hardware/cubie-a7z/ultra-v3/encodaurex-lan.service).
+Install the configuration as `/etc/encodaurex-lan/proxy.cfg`. In the adjacent
+`network` file set `BENCH_LAN_IP` to one private IPv4 address on the Cubie,
+`BENCH_LAN_CIDR` to its actual LAN subnet and `BENCH_LAN_NAME` to its local
+DNS name. Reserve the address in DHCP or update these settings if it changes.
+Install a root-only `tls.pem` containing the certificate chain and private key
+for that name and IP. Keep a public copy of the leaf as `console.crt` for
+fingerprint verification. The proxy receives only its own TLS credential and
+does not need the owner key. Restart it after certificate renewal. To restore
+SSH-only access, run `sudo systemctl disable --now encodaurex-lan.service`.
 
 ## First C60
 

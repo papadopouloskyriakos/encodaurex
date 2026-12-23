@@ -1,0 +1,25 @@
+[Unit]
+Description=LAN HTTPS for the owner-only EncodAurex console
+Wants=network-online.target
+After=network-online.target encodaurex-bench.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+EnvironmentFile=/etc/encodaurex-lan/network
+LoadCredential=tls.pem:/etc/encodaurex-lan/tls.pem
+ExecStartPre=/usr/sbin/haproxy -c -q -f /etc/encodaurex-lan/proxy.cfg
+ExecStart=/usr/sbin/haproxy -db -f /etc/encodaurex-lan/proxy.cfg
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

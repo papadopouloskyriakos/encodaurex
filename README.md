@@ -36,7 +36,8 @@ The latest [bounded playback profile](docs/PLAYBACK.md) uses real EnCodec at
 VIPLite runs the INT16 DFP13 decoder suffix on the A733 NPU. A temporary
 1014 MHz A76 cap, DRAM demand scaling, an independent guard and a bounded
 rollback lease support the trial. The NPU player is foreground-only. The
-owner-only web bench is a separate loopback service.
+owner-only web bench is a separate loopback service with optional
+[LAN access over HTTPS](docs/NATIVE-BENCH.md#lan-access).
 
 | Check | Observed result and limit |
 | --- | --- |
