@@ -1,4 +1,5 @@
 #include "bench.hpp"
+#include <chrono>
 #include <iostream>
 #include <set>
 #ifdef EA_ORT
@@ -123,14 +124,28 @@ Json sides(const std::vector<std::string> &args) {
     return {{"bytes", data.size()}, {"sides", 2}};
   }
   std::array<Bytes, 2> fragments;
+  std::array<Json, 2> reports;
   for (int idx : {2, 3}) {
     Wave input(args[idx]);
-    auto bytes = decode(input.signal, 2).bytes;
+    auto decoded = decode(input.signal, 2);
+    auto &bytes = decoded.bytes;
     require(bytes.size() >= 58 &&
                 std::equal(magic.begin(), magic.end(), bytes.begin()) &&
                 bytes[8] == 1 && bytes[9] < 2 && fragments[bytes[9]].empty(),
             "invalid or duplicate tape side");
     auto slot = bytes[9];
+    Json arrivals = Json::array();
+    for (auto item : decoded.report.at("arrivals")) {
+      size_t begin = item.at("offset"),
+             end = begin + item.at("bytes").get<size_t>();
+      begin = std::max<size_t>(58, begin);
+      if (end > begin) {
+        item["offset"] = begin - 58;
+        item["bytes"] = end - begin;
+        arrivals.push_back(item);
+      }
+    }
+    reports[slot] = {{"arrivals", arrivals}, {"transport", decoded.report}};
     fragments[slot] = std::move(bytes);
   }
   const auto &first = fragments[0], &second = fragments[1];
@@ -151,7 +166,11 @@ Json sides(const std::vector<std::string> &args) {
   Output output(args[4]);
   output.write(data.data(), data.size());
   output.commit();
-  return {{"bytes", data.size()}, {"sides", 2}, {"sha256", hex(hash)}};
+  return {{"bytes", data.size()},
+          {"sides", 2},
+          {"reception", reports},
+          {"split", first.size() - 58},
+          {"sha256", hex(hash)}};
 }
 #ifdef EA_ORT
 class OrtRuntime {
@@ -159,10 +178,15 @@ class OrtRuntime {
 
 public:
   OrtRuntime() {
-    auto name = getenv("ENCODAUREX_ORT_LIBRARY");
-    require(name && Path(name).is_absolute(),
+    const char *configured = getenv("ENCODAUREX_ORT_LIBRARY");
+    Path name = configured ? Path(configured)
+                           : std::filesystem::canonical("/proc/self/exe")
+                                     .parent_path()
+                                     .parent_path() /
+                                 "runtime/libonnxruntime.so.1.32.0";
+    require(name.is_absolute(),
             "set ENCODAUREX_ORT_LIBRARY to the trusted runtime library");
-    library = dlopen(name, RTLD_NOW | RTLD_LOCAL);
+    library = dlopen(name.c_str(), RTLD_NOW | RTLD_LOCAL);
     require(library, "cannot load ONNX Runtime");
     auto base = reinterpret_cast<decltype(&OrtGetApiBase)>(
         dlsym(library, "OrtGetApiBase"));
@@ -172,8 +196,89 @@ public:
   }
   ~OrtRuntime() { dlclose(library); }
 };
+Bytes cpu_encode(const Path &input, const Path &model, int books) {
+  Wave source(input);
+  size_t samples = source.signal.frames;
+  require(samples && samples <= rate * 120,
+          "encoder expects up to 120 seconds");
+  auto metadata = Json::parse(load(model / "manifest.json", 1024 * 1024));
+  auto graph = load(model / "encoder.onnx", 100000000);
+  require(metadata.at("contract") == "encodaurex-48khz-encoder-fp32-v1" &&
+              metadata.at("checkpoint_sha256") ==
+                  "7e698e3eb4399126705ace95fd10d59cfdfdfc92e741787b0d6af0da81bc"
+                  "0961" &&
+              metadata.at("graph_sha256") == hex(digest(graph)) &&
+              metadata.at("graph_bytes") == graph.size(),
+          "encoder graph does not match manifest");
+  OrtRuntime runtime;
+  Ort::Env env(ORT_LOGGING_LEVEL_WARNING, "encodaurex");
+  Ort::SessionOptions options;
+  options.SetIntraOpNumThreads(1);
+  options.SetInterOpNumThreads(1);
+  options.AddConfigEntry("session.intra_op.allow_spinning", "0");
+  options.AddConfigEntry("session.inter_op.allow_spinning", "0");
+  Ort::Session session(env, graph.data(), graph.size(), options);
+  auto memory =
+      Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
+  std::string header =
+      "{\"m\": \"encodec_48khz\", \"al\": " + std::to_string(samples) +
+      ", \"nc\": " + std::to_string(books) + ", \"lm\": false}";
+  Bytes data{'E', 'C', 'D', 'C', 0};
+  integer(data, header.size(), 4);
+  data.insert(data.end(), header.begin(), header.end());
+  for (size_t offset = 0; offset < samples; offset += 47520) {
+    size_t count = std::min<size_t>(rate, samples - offset),
+           tokens = (count + 319) / 320;
+    std::vector<float> audio(count * 2);
+    for (size_t idx = 0; idx < count; idx++) {
+      auto pair = source.signal.sample(offset + idx);
+      for (int side = 0; side < 2; side++)
+        audio[side * count + idx] = pair[side] / 32768.;
+    }
+    int64_t shape[] = {1, 2, int64_t(count)};
+    auto tensor = Ort::Value::CreateTensor<float>(memory, audio.data(),
+                                                  audio.size(), shape, 3);
+    const char *name = "audio", *outputs[] = {"codes", "scale"};
+    auto values =
+        session.Run(Ort::RunOptions{nullptr}, &name, &tensor, 1, outputs, 2);
+    auto dimensions = values[0].GetTensorTypeAndShapeInfo(),
+         level_dims = values[1].GetTensorTypeAndShapeInfo();
+    require(dimensions.GetElementType() ==
+                    ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64 &&
+                dimensions.GetShape() ==
+                    std::vector<int64_t>{1, 4, int64_t(tokens)} &&
+                level_dims.GetElementType() ==
+                    ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT &&
+                level_dims.GetElementCount() == 1,
+            "unexpected encoder outputs");
+    float scale = values[1].GetTensorData<float>()[0];
+    require(std::isfinite(scale) && scale >= 0, "invalid encoder scale");
+    integer(data, std::bit_cast<uint32_t>(scale), 4);
+    auto codes = values[0].GetTensorData<int64_t>();
+    uint32_t packed = 0;
+    int bits = 0;
+    for (size_t token = 0; token < tokens; token++)
+      for (int book = 0; book < books; book++) {
+        auto code = codes[book * tokens + token];
+        require(code >= 0 && code < 1024, "invalid encoder code");
+        packed |= uint32_t(code) << bits;
+        bits += 10;
+        while (bits >= 8) {
+          data.push_back(packed & 255);
+          packed >>= 8;
+          bits -= 8;
+        }
+      }
+    if (bits)
+      data.push_back(packed);
+  }
+  inspect(data);
+  return data;
+}
 Json cpu_decode(const Bytes &data, const Music &music, const Path &model,
                 const std::optional<Path> &path, int threads) {
+  using Clock = std::chrono::steady_clock;
+  const auto start = Clock::now();
   auto manifest_data = load(model / "manifest.json", 1024 * 1024),
        graph = load(model / "decoder.onnx", 100000000);
   auto manifest = Json::parse(manifest_data);
@@ -209,7 +314,11 @@ Json cpu_decode(const Bytes &data, const Music &music, const Path &model,
   for (size_t idx = 0; idx < first; idx++)
     weight[idx] = .5f - std::abs(float(double(idx + 1) / (first + 1)) - .5f);
   size_t clipped = 0;
+  const double cold =
+      std::chrono::duration<double>(Clock::now() - start).count();
+  Json latencies = Json::array();
   for (auto part : music.frames) {
+    const auto segment_start = Clock::now();
     std::vector<int64_t> codes(4 * part.tokens);
     size_t bit = 0;
     for (size_t token = 0; token < part.tokens; token++)
@@ -258,13 +367,14 @@ Json cpu_decode(const Bytes &data, const Music &music, const Path &model,
       std::copy(buffer->begin() + 47520, buffer->end(), buffer->begin());
       std::fill(buffer->begin() + 480, buffer->end(), 0.f);
     }
+    latencies.push_back(
+        std::chrono::duration<double>(Clock::now() - segment_start).count());
   }
   if (writer)
     writer->finish();
-  return {{"samples", music.samples},
-          {"segments", music.frames.size()},
-          {"clipped_samples", clipped},
-          {"backend", "ONNX Runtime CPU"}};
+  return {{"samples", music.samples},     {"segments", music.frames.size()},
+          {"clipped_samples", clipped},   {"cold_seconds", cold},
+          {"segment_seconds", latencies}, {"backend", "ONNX Runtime CPU"}};
 }
 #endif
 } // namespace
@@ -272,6 +382,36 @@ Json music_command(const std::vector<std::string> &args) {
   require(args.size() >= 3, "expected a music command");
   if (args[0] == "player" && (args[1] == "split" || args[1] == "recover"))
     return sides(args);
+  if (args[0] == "player")
+    return virtual_player(args);
+  if (args[0] == "codec" && args[1] == "encode") {
+#ifdef EA_ORT
+    require(args.size() >= 6,
+            "expected codec encode INPUT.wav OUTPUT.ecdc --model DIRECTORY");
+    Path model;
+    int books = 4;
+    for (size_t idx = 4; idx < args.size(); idx++) {
+      auto name = args[idx];
+      require(idx + 1 < args.size(), "missing encoder option");
+      auto value = args[++idx];
+      if (name == "--model")
+        model = value;
+      else if (name == "--bandwidth" && (value == "3" || value == "6"))
+        books = value == "3" ? 2 : 4;
+      else
+        throw Error("unsupported encoder option");
+    }
+    require(!model.empty(),
+            "set --model to your verified encoder graph directory");
+    Output target(args[3]);
+    auto data = cpu_encode(args[2], model, books);
+    target.write(data.data(), data.size());
+    target.commit();
+    return info(inspect(data), data.size());
+#else
+    throw Error("this build lacks the ONNX runtime SDK");
+#endif
+  }
   auto bytes = load(args[2], limit);
   auto music = inspect(bytes);
   if (args[0] == "codec" && args[1] == "inspect" && args.size() == 3)

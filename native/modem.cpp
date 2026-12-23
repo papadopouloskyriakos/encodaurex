@@ -225,17 +225,36 @@ struct Scanner {
           continue;
         Clock clock{signal, double(candidate), 20, true};
         try {
-          for (int idx = 0; idx < 64; idx++)
-            clock.symbol();
           Reader reader(clock);
-          auto headers = reader.read(34);
+          // A dropout can end inside the next packet's training carrier.
+          // Acquire the sync word on both channels rather than assuming all
+          // training symbols survived. Header, packet and end checks still
+          // apply.
+          uint64_t wanted = 0;
+          for (auto byte : sync2)
+            wanted = (wanted << 8) | byte;
+          std::array<uint64_t, 2> rolling{};
+          bool synced = false;
+          for (int count = 1; count <= 102; ++count) {
+            auto phases = clock.symbol();
+            for (int side : {0, 1})
+              rolling[side] =
+                  (rolling[side] << 2) |
+                  step[(phases[side] - reader.previous[side] + 4) % 4];
+            reader.previous = phases;
+            if (count >= 32 && rolling[0] == wanted && rolling[1] == wanted) {
+              synced = true;
+              break;
+            }
+          }
+          require(synced, "v2 sync rejected");
+          auto headers = reader.read(26);
           Halves raw;
           for (int side = 0; side < 2; side++) {
             auto &header = headers[side];
-            raw[side] = slice(header, 8, 30);
-            require(std::equal(sync2.begin(), sync2.end(), header.begin()) &&
-                        crc(raw[side]) == get(header, 30, 4) &&
-                        raw[side][0] == 2 && raw[side][1] == side,
+            raw[side] = slice(header, 0, 22);
+            require(crc(raw[side]) == get(header, 22, 4) && raw[side][0] == 2 &&
+                        raw[side][1] == side,
                     "v2 header rejected");
           }
           auto header = raw[0];

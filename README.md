@@ -26,6 +26,8 @@ Both the controller loop and a real headphone-out to line-in cable were tested.
 The cable returned all 4,097 known bytes unchanged with no correction. Separate
 left and right markers arrived on the correct channels with about 40 dB of
 conservative separation at the tested level. No cassette was involved.
+The native player can also master a short music clip to two virtual sides,
+recover them in either order and play the decoded result in the owner’s browser.
 See the [native tape bench and first C60 procedure](docs/NATIVE-BENCH.md). The [earlier shutdown
 note](docs/HARDWARE-2026-12-20.md) records the original incident.
 

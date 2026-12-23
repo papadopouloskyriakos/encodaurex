@@ -69,6 +69,7 @@ class Jobs {
   bool stopping = false, running = false, recorded = false;
   unsigned sequence = 0;
   Path root, stimulus;
+  std::shared_ptr<Temp> last_music;
   Json state;
   int execute(std::vector<std::string> args, const Path &log) {
     std::vector<char *> pointers;
@@ -117,7 +118,14 @@ public:
         state({{"phase", "ready"},
                {"source", "none"},
                {"sequence", 0},
-               {"hardware", std::filesystem::exists("/proc/asound/V3")}}) {}
+               {"hardware", std::filesystem::exists("/proc/asound/V3")}}) {
+#ifdef EA_ORT
+    state["music_available"] =
+        std::filesystem::is_regular_file(root /
+                                         "models/encoder/manifest.json") &&
+        std::filesystem::is_regular_file(root / "models/decoder/manifest.json");
+#endif
+  }
   ~Jobs() {
     stop();
     if (thread.joinable())
@@ -136,12 +144,28 @@ public:
         kill(-child, SIGTERM);
     }
   }
-  bool start(std::string mode, std::string upload) {
+  std::shared_ptr<Temp> artifact(const std::string &id,
+                                 const std::string &name) {
+    std::lock_guard lock(mutex);
+    if (id != std::to_string(sequence) || !last_music ||
+        !state.contains("music_files"))
+      return {};
+    for (const auto &item : state["music_files"])
+      if (item == name)
+        return last_music;
+    return {};
+  }
+  bool start(std::string mode, std::string upload, std::string second = {},
+             std::string bandwidth = "6") {
     std::lock_guard lock(mutex);
     if (running)
       return false;
     if (mode == "replay" && !recorded)
       throw Error("record the trial before replay");
+    bool music = mode == "master" || mode == "listen" || mode == "sides";
+    if (music)
+      require(state.value("music_available", false),
+              "install the verified music models first");
     if (thread.joinable())
       thread.join();
     bool hardware = mode == "record" || mode == "cable" || mode == "replay";
@@ -153,21 +177,73 @@ public:
     stopping = false;
     state.erase("detail");
     state.erase("report");
+    state.erase("music_files");
+    last_music.reset();
     state["phase"] = "running";
     state["operation"] = mode;
-    state["source"] = mode == "simulate" ? "Simulation"
-                      : mode == "import" ? "Imported WAV"
-                      : mode == "cable"  ? "Cable"
-                                         : "Tape · operator selected";
+    state["source"] = music                ? "Music file"
+                      : mode == "simulate" ? "Simulation"
+                      : mode == "import"   ? "Imported WAV"
+                      : mode == "cable"    ? "Cable"
+                                           : "Tape · operator selected";
     state["sequence"] = ++sequence;
-    thread = std::thread([this, mode, upload = std::move(upload), hardware]() {
+    thread = std::thread([this, mode, upload = std::move(upload),
+                          second = std::move(second), bandwidth, hardware,
+                          music]() {
       Json result;
+      std::shared_ptr<Temp> music_output;
+      std::vector<std::string> files;
       std::string detail, phase = "complete";
       try {
         Temp temp;
         auto dir = temp.path;
         auto input = dir / "capture.wav", log = dir / "io.log";
-        if (mode == "import") {
+        if (music) {
+          auto save = [&](const Path &path, const std::string &body) {
+            Output file(path);
+            file.write(body.data(), body.size());
+            file.commit();
+          };
+          auto run = [&](std::vector<std::string> command) {
+            command.insert(command.begin(), (root / "bin/encodaurex").string());
+            require(execute(command, log) == 0,
+                    "Music job failed. Check the file format, side pairing and "
+                    "board temperature.");
+          };
+          music_output = std::make_shared<Temp>();
+          auto out = music_output->path / "music";
+          auto decoder = (root / "models/decoder").string();
+          save(input, upload);
+          if (mode == "master") {
+            Wave wav(input);
+            require(wav.signal.frames && wav.signal.frames <= 12 * rate,
+                    "choose a music clip up to 12 seconds");
+            run({"player", "record", input.string(), out.string(), "--model",
+                 decoder, "--encoder", (root / "models/encoder").string(),
+                 "--bandwidth", bandwidth});
+            files = {"clean-codec.wav", "side-a.wav", "side-b.wav",
+                     "clean.ecdc", "report.json"};
+          } else if (mode == "listen") {
+            auto layout = music_command({"codec", "inspect", input.string()});
+            require(layout.at("duration").get<double>() <= 12,
+                    "choose a music clip up to 12 seconds");
+            std::filesystem::create_directory(out);
+            run({"cpu", "decode", input.string(),
+                 (out / "reconstructed.wav").string(), "--model", decoder});
+            files = {"reconstructed.wav"};
+          } else {
+            auto other = dir / "second.wav";
+            save(other, second);
+            for (auto &path : {input, other}) {
+              Wave wav(path);
+              require(wav.signal.frames && wav.signal.frames <= rate * 24,
+                      "choose two side captures up to 24 seconds each");
+            }
+            run({"player", "replay", input.string(), other.string(),
+                 out.string(), "--model", decoder});
+            files = {"reconstructed.wav", "recovered.ecdc", "report.json"};
+          }
+        } else if (mode == "import") {
           Output file(input);
           file.write(upload.data(), upload.size());
           file.commit();
@@ -182,7 +258,7 @@ public:
             throw Error(detail);
           }
         }
-        if (mode != "record") {
+        if (!music && mode != "record") {
           auto report = dir / "report.json";
           int code =
               execute({(root / "bin/encodaurex").string(), "trial", "analyze",
@@ -193,7 +269,7 @@ public:
           result = Json::parse(text(report, 1024 * 1024));
           if (code)
             phase = "failed";
-        } else
+        } else if (!music)
           phase = "recorded";
       } catch (const std::exception &error) {
         detail = error.what();
@@ -202,6 +278,10 @@ public:
       std::lock_guard done(mutex);
       if (stopping)
         phase = "stopped";
+      if (music && phase == "complete") {
+        last_music = std::move(music_output);
+        state["music_files"] = files;
+      }
       if (mode == "record" && phase == "recorded")
         recorded = true;
       if (!result.is_null()) {
@@ -286,6 +366,48 @@ int console(const Path &token_file, int port) {
   server.Post("/api/stop", [&](const auto &, auto &res) {
     jobs.stop();
     json_reply(res, jobs.get());
+  });
+  server.Get(R"(/api/music/([0-9]+)/([a-z.-]+))", [&](const auto &req,
+                                                      auto &res) {
+    std::string name = req.matches[2];
+    auto workspace = jobs.artifact(req.matches[1], name);
+    if (!workspace) {
+      json_reply(res, {{"error", "this music result is no longer available"}},
+                 404);
+      return;
+    }
+    res.set_content(text(workspace->path / "music" / name, 47 * 1024 * 1024),
+                    name.ends_with(".wav")    ? "audio/wav"
+                    : name.ends_with(".json") ? "application/json"
+                                              : "application/octet-stream");
+  });
+  server.Post(R"(/api/music/(master|listen|sides))", [&](const auto &req,
+                                                         auto &res) {
+    try {
+      std::string mode = req.matches[1],
+                  bandwidth = req.get_header_value("X-Codec-Rate"), first,
+                  second;
+      if (mode == "master")
+        require(bandwidth == "3" || bandwidth == "6", "choose 3 or 6 kbit/s");
+      if (mode == "sides") {
+        require(req.files.size() == 2 && req.has_file("first") &&
+                    req.has_file("second"),
+                "choose both side recordings");
+        first = req.get_file_value("first").content;
+        second = req.get_file_value("second").content;
+      } else
+        first = req.body;
+      require(!first.empty() && first.size() <= 10 * 1024 * 1024 &&
+                  second.size() <= 10 * 1024 * 1024,
+              "music upload is empty or too large");
+      bool started =
+          jobs.start(mode, std::move(first), std::move(second), bandwidth);
+      json_reply(
+          res, started ? jobs.get() : Json{{"error", "another job is running"}},
+          started ? 202 : 409);
+    } catch (const Error &error) {
+      json_reply(res, {{"error", error.what()}}, 400);
+    }
   });
   server.Post(
       R"(/api/run/(simulate|import|cable|record|replay))",

@@ -1,4 +1,4 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -68,14 +68,35 @@
         </section>
         <section id="player" class="workspace" hidden>
           <div class="copy">
-            <span class="eyebrow">REFERENCE / MONITOR</span>
-            <h2>Trial reference</h2>
-            <p>
-              Listen to the test signal in this browser. This does not drive the
-              Cubie or prove a tape recording.
+            <span class="eyebrow">FILE / BROWSER MONITOR</span>
+            <h2 id="musicTitle">Trial reference</h2>
+            <p id="musicHint">
+              Listen in this browser. The HAT outputs stay off.
             </p>
           </div>
           <div class="controls">
+            <select aria-label="Player workflow" id="musicMode">
+              <option value="reference">Monitor trial reference</option>
+              <option value="master">Master a WAV to two sides</option>
+              <option value="sides">Recover two side WAVs</option>
+              <option value="listen">Listen to an ECDC file</option>
+            </select>
+            <input
+              type="file"
+              id="musicInput"
+              aria-label="Music source"
+              hidden
+            />
+            <select aria-label="Encoding rate" id="musicRate" hidden>
+              <option value="6">6 kbit/s stereo</option>
+              <option value="3">3 kbit/s stereo</option>
+            </select>
+            <button id="musicRun" class="primary" hidden>Process music</button>
+            <div id="musicResults" hidden>
+              <select id="musicAsset" aria-label="Music result"></select
+              ><button id="saveMusic" class="text">Save file ↓</button
+              ><button id="monitorMusic" class="text">Listen</button>
+            </div>
             <button id="loadAudio">Load reference</button
             ><audio id="audio" controls hidden></audio
             ><button id="downloadWav" class="text">Save trial WAV ↓</button>

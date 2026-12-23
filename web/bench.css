@@ -9,10 +9,7 @@
   --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
   color: var(--ivory);
   background: var(--ink);
-  font:
-    16px/1.35 Arial,
-    Helvetica,
-    sans-serif;
+  font: 16px/1.35 Arial, Helvetica, sans-serif;
 }
 * {
   box-sizing: border-box;
@@ -208,7 +205,9 @@ p {
 .controls {
   display: grid;
   gap: 6px;
+  min-width: 0;
 }
+main:has(#player:not([hidden])) .instrument { display: none; }
 .controls label,
 label {
   color: var(--dim);
@@ -232,6 +231,19 @@ label {
 }
 .controls audio {
   width: 100%;
+}
+#musicResults {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#musicResults select {
+  flex: 1;
+  min-width: 110px;
+}
+#musicInput {
+  max-width: 100%;
 }
 #reporttools {
   display: flex;

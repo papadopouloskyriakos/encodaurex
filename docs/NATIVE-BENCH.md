@@ -26,7 +26,7 @@ in your browser. For a remote console forward the **same** port over owner
 SSH. Do not bind a public reverse proxy or include the key in the URL.
 The browser needs no external assets. Refreshing does not restart a job.
 Only the last job is kept in memory. Export its JSON before the next job.
-The reference player plays into the browser, not the HAT. Input files are
+The Player tab plays into the browser, not the HAT. Input files are
 never accepted as proof of physical tape. Raw media is not kept in Git.
 
 The native CLI supports v1 and v2 encode/decode, v2 scan, calibration,
@@ -39,6 +39,44 @@ the absolute path of your trusted native ONNX Runtime library. Use
 `cpu decode INPUT.ecdc OUTPUT.wav --model MODEL_DIR` or `cpu stream` with
 the same input and model and no output path. Pipe PCM only from stdout.
 The prepared model and weights are not distributed in the source repository.
+
+## Work with music
+
+Select **Player**. **Master a WAV** accepts a 48 kHz stereo PCM clip up to
+12 seconds. Choose 3 or 6 kbit/s and save the two side WAVs. To check them,
+select **Recover two side WAVs** and choose both files together in either
+order. Save the reconstructed WAV, compressed file or report before starting
+another job. **Listen to an ECDC file** decodes on the bench and plays in the
+browser. An imported file or simulated flip is never reported as tape evidence.
+
+The native CLI supports longer offline trials. `encoder` and `decoder` below
+are trusted private model directories. The workstation export uses Python
+only to prepare the model and compare it with the official implementation.
+No Python, PyTorch or network model download is needed for native music jobs.
+
+```sh
+PYTHONPATH=. "$ea_python" tools/export_native_encoder.py "$ea_weights" "$encoder"
+"$bench" player record input.wav "$run/master" --encoder "$encoder" --model "$decoder" --bandwidth 6
+"$bench" player replay "$run/master/side-b.wav" "$run/master/side-a.wav" "$run/receiver" --model "$decoder"
+cmp "$run/master/clean-codec.wav" "$run/receiver/reconstructed.wav"
+"$bench" player demo "$run/demo" --seconds 80 --encoder "$encoder" --model "$decoder"
+```
+
+`record` accepts up to 120 seconds. The output directory must be new. A
+failed recovery publishes no result. The timing report models bounded queues
+from verified packet arrival times and measured decoder times. The default
+flip is 10 seconds and the reserve is the shorter of 18 seconds and the clip.
+An exact reconstruction is not necessarily a continuous flip. An 80-second
+virtual demonstration is not evidence of 80 seconds of sustained hardware playback.
+
+Install the private graphs under `models/encoder` and `models/decoder` in the
+console prefix. The matching library may be installed as
+`runtime/libonnxruntime.so.1.32.0`. Without the models the trial remains usable.
+On the Cubie the native CPU music worker uses one little core, not VIPLite.
+A separate process checks all eight thermal zones before launch and throughout
+inference. Admission requires three readings at or below 59 °C. A missing
+sensor, a reading at 68 °C or the ten-minute runtime limit stops the job.
+No clock, governor or mixer change is made by a virtual music job.
 
 ## Measured before the first cassette
 
@@ -100,3 +138,17 @@ The first gate needs NumPy. The second needs Playwright and Chromium.
 Neither opens a hardware device by default. Add `--physical` only for a
 guarded Cubie with the cable already connected. The Python test tools are
 not dependencies of the deployed console.
+
+To verify the music path, run these from the checkout with the verified
+graphs, matching CPU library and local reference environment.
+
+```sh
+PYTHONPATH=. "$ea_python" tests/native_music_gate.py "$bench" "$ea_weights" "$encoder" "$decoder"
+python3 tests/native_music_browser_gate.py http://127.0.0.1:8473 "$run/owner.key" one-second-stereo.wav
+```
+
+Both rates passed eight input lengths on the workstation. All compared codes
+matched the official encoder. Reconstructed waveforms differed by at most one
+16-bit PCM count. The 80-second virtual trial transported 60,992 bytes exactly
+with one repaired block per side. The modeled 10-second flip was continuous.
+The low-reserve negative control reported an underrun. No deck was used.

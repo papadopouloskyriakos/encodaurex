@@ -83,6 +83,9 @@ void prepare(Writer &writer);
 Json analyze(const Signal &signal);
 Json effects(const std::vector<std::string> &args);
 Json music_command(const std::vector<std::string> &args);
+Json virtual_player(const std::vector<std::string> &args);
+int guarded_music(const std::vector<std::string> &args,
+                  const std::function<int()> &work);
 void audio_io(bool playback, const Path &path, unsigned seconds);
 int console(const Path &token_file, int port);
 } // namespace ea

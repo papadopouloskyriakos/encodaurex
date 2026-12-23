@@ -7,10 +7,12 @@ int main(int argc, char **argv) {
     std::vector<std::string> args(argv + 1, argv + argc);
     if (!args.empty() &&
         (args[0] == "cpu" || args[0] == "codec" || args[0] == "player")) {
-      auto result = music_command(args);
-      (args.size() > 1 && args[1] == "stream" ? std::cerr : std::cout)
-          << result.dump() << '\n';
-      return 0;
+      return guarded_music(args, [&]() {
+        auto result = music_command(args);
+        (args.size() > 1 && args[1] == "stream" ? std::cerr : std::cout)
+            << result.dump() << '\n';
+        return 0;
+      });
     }
     if (!args.empty() &&
         (args[0] == "music" || args[0] == "simulate" || args[0] == "impair")) {
@@ -35,7 +37,15 @@ int main(int argc, char **argv) {
                    "OUTPUT.wav --model DIRECTORY\n"
                    "  cpu stream INPUT.ecdc --model DIRECTORY\n"
                    "  player split INPUT.ecdc A.wav B.wav\n  player recover "
-                   "A.wav B.wav OUTPUT.ecdc\n";
+                   "A.wav B.wav OUTPUT.ecdc\n"
+                   "  codec encode INPUT.wav OUTPUT.ecdc --model ENCODER "
+                   "[--bandwidth 3|6]\n"
+                   "  player record INPUT.wav NEW_DIR --encoder ENCODER "
+                   "--model DECODER\n"
+                   "  player replay SIDE.wav SIDE.wav NEW_DIR --model DECODER "
+                   "[--flip S --reserve S --capacity BYTES]\n"
+                   "  player demo NEW_DIR --encoder ENCODER --model DECODER "
+                   "[--seconds S]\n";
       return args.empty() ? 2 : 0;
     }
     int version = 1;
@@ -59,7 +69,8 @@ int main(int argc, char **argv) {
         positional.push_back(arg);
     }
     auto &cmd = positional;
-    if(!report_path.empty())require(!std::filesystem::exists(report_path),"report already exists");
+    if (!report_path.empty())
+      require(!std::filesystem::exists(report_path), "report already exists");
     Json result;
     int status = 0;
     if (cmd.size() == 3 && cmd[0] == "trial" && cmd[1] == "analyze") {

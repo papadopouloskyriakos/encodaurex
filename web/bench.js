@@ -53,9 +53,9 @@ function showView(next) {
     "title",
     {
       trial: "Tape trial",
-      player: "Reference player",
+      player: "Music player",
       results: "Trial results",
-    }[view],
+    }[view]
   );
 }
 document
@@ -140,8 +140,10 @@ function meter() {
   canvas.setAttribute(
     "aria-label",
     levels
-      ? `Measured left ${levels[0].toFixed(1)} and right ${levels[1].toFixed(1)} dBFS`
-      : "No measured levels yet",
+      ? `Measured left ${levels[0].toFixed(1)} and right ${levels[1].toFixed(
+          1
+        )} dBFS`
+      : "No measured levels yet"
   );
 }
 new ResizeObserver(meter).observe(el("meters"));
@@ -149,10 +151,11 @@ const fmt = (value) =>
   value == null
     ? "—"
     : typeof value === "number"
-      ? Number(value.toFixed(2)).toString()
-      : String(value);
+    ? Number(value.toFixed(2)).toString()
+    : String(value);
 function render() {
   let busy = ["running", "stopping"].includes(state.phase);
+  renderMusic(busy);
   if (state.phase === "recorded") awaitingReplay = true;
   if (
     awaitingReplay &&
@@ -171,8 +174,8 @@ function render() {
     actual === "replay"
       ? "03 / REPLAY"
       : actual === "record"
-        ? "02 / RECORD"
-        : "01 / PREPARE",
+      ? "02 / RECORD"
+      : "01 / PREPARE"
   );
   el("file").hidden = mode !== "import";
   el("run").disabled =
@@ -184,11 +187,11 @@ function render() {
   el("stop").disabled = !busy || state.phase === "stopping";
   setText(
     "source",
-    state.source === "none" || !state.source ? "No source" : state.source,
+    state.source === "none" || !state.source ? "No source" : state.source
   );
   setText(
     "linkstate",
-    key && state.phase ? "Owner connected" : "Not connected",
+    key && state.phase ? "Owner connected" : "Not connected"
   );
   let report = state.report;
   setText(
@@ -203,7 +206,7 @@ function render() {
         complete: "Job complete.",
         failed: report?.reason || "Trial did not pass.",
       }[state.phase] ||
-      "Connect to the owner console.",
+      "Connect to the owner console."
   );
   setText(
     "verdict",
@@ -214,11 +217,11 @@ function render() {
           pass_with_loss: "Pass with packet loss",
           fail: "Trial did not pass",
         }[report.verdict]
-      : "No result yet",
+      : "No result yet"
   );
   setText(
     "resultsource",
-    report ? `EVIDENCE / ${state.source.toUpperCase()}` : "BENCH / REPORT",
+    report ? `EVIDENCE / ${state.source.toUpperCase()}` : "BENCH / REPORT"
   );
   setText(
     "summary",
@@ -227,7 +230,7 @@ function render() {
           (report.exact_bytes
             ? "Every payload byte matches the reference."
             : "Data was not verified.")
-      : "Run or import a trial to inspect the measured evidence.",
+      : "Run or import a trial to inspect the measured evidence."
   );
   el("metrics").replaceChildren();
   if (report) {
@@ -291,7 +294,7 @@ el("unlock").onsubmit = async (event) => {
   } catch {
     setText(
       "authError",
-      "That key did not connect. Check the owner key and try again.",
+      "That key did not connect. Check the owner key and try again."
     );
   }
 };
@@ -356,7 +359,7 @@ el("export").onclick = () =>
     new Blob([JSON.stringify(state.report, null, 2) + "\n"], {
       type: "application/json",
     }),
-    "encodaurex-trial.json",
+    "encodaurex-trial.json"
   );
 el("downloadWav").onclick = async () => {
   try {
@@ -368,6 +371,7 @@ el("downloadWav").onclick = async () => {
 el("loadAudio").onclick = async () => {
   try {
     const player = el("audio");
+    clearAudio();
     player.src = URL.createObjectURL(await (await api("stimulus")).blob());
     player.hidden = false;
     el("loadAudio").hidden = true;
@@ -375,6 +379,147 @@ el("loadAudio").onclick = async () => {
     setText("status", error.message);
   }
 };
+const musicCopy = {
+  reference: [
+    "Trial reference",
+    "Listen to the known signal in this browser. The HAT outputs stay off.",
+  ],
+  master: [
+    "Make a two-sided recording",
+    "Choose up to 12 seconds of 48 kHz stereo PCM. Save both sides before starting another job.",
+    "Master both sides",
+  ],
+  sides: [
+    "Recover a recording",
+    "Select both side WAVs together, in either order. Each capture can be up to 24 seconds.",
+    "Recover and decode",
+  ],
+  listen: [
+    "Decode a music file",
+    "Choose an ECDC clip up to 12 seconds. Decode on the bench and listen in this browser.",
+    "Decode clip",
+  ],
+};
+let musicStamp = "",
+  audioJob = -1;
+function clearAudio() {
+  const audio = el("audio");
+  if (audio.src) {
+    audio.pause();
+    URL.revokeObjectURL(audio.src);
+    audio.removeAttribute("src");
+    audio.load();
+  }
+  audio.hidden = true;
+  audioJob = -1;
+}
+function renderMusic(busy) {
+  const mode = el("musicMode").value,
+    reference = mode === "reference",
+    entry = musicCopy[mode];
+  if (audioJob >= 0 && audioJob !== state.sequence) clearAudio();
+  setText("musicTitle", entry[0]);
+  setText(
+    "musicHint",
+    reference || state.music_available
+      ? entry[1]
+      : "Verified music models are not installed on this bench."
+  );
+  const input = el("musicInput");
+  input.hidden = reference;
+  input.multiple = mode === "sides";
+  input.accept = mode === "listen" ? ".ecdc" : ".wav,audio/wav";
+  el("loadAudio").hidden = !reference || !el("audio").hidden;
+  el("downloadWav").hidden = !reference;
+  el("musicRate").hidden = mode !== "master";
+  const ready =
+    !reference &&
+    state.operation === mode &&
+    state.phase === "complete" &&
+    state.music_files?.length;
+  el("musicResults").hidden = !ready;
+  el("musicRun").hidden = reference;
+  if (!reference) setText("musicRun", busy ? "Processing…" : entry[2]);
+  el("musicRun").disabled =
+    !key ||
+    busy ||
+    !state.music_available ||
+    input.files.length !== (mode === "sides" ? 2 : 1);
+  el("musicMode").disabled = busy;
+  input.disabled = busy;
+  el("musicRate").disabled = busy;
+  const stamp = ready ? `${state.sequence}/${mode}` : "";
+  if (stamp !== musicStamp) {
+    musicStamp = stamp;
+    el("musicAsset").replaceChildren();
+    for (const name of ready ? state.music_files : []) {
+      el("musicAsset").add(new Option(name, name));
+    }
+  }
+  el("monitorMusic").disabled = !el("musicAsset").value.endsWith(".wav");
+}
+el("musicMode").onchange = () => {
+  clearAudio();
+  el("musicInput").value = "";
+  render();
+};
+el("musicInput").onchange = render;
+el("musicAsset").onchange = render;
+el("musicRun").onclick = async () => {
+  const mode = el("musicMode").value,
+    files = el("musicInput").files;
+  try {
+    el("musicRun").disabled = true;
+    clearAudio();
+    let body = files[0];
+    if (mode === "sides") {
+      body = new FormData();
+      body.append("first", files[0]);
+      body.append("second", files[1]);
+    }
+    state = await (
+      await api("music/" + mode, {
+        method: "POST",
+        headers: { "X-Codec-Rate": el("musicRate").value },
+        body,
+      })
+    ).json();
+    render();
+  } catch (error) {
+    render();
+    setText("status", error.message);
+  }
+};
+async function musicFile(listen) {
+  try {
+    const name = el("musicAsset").value,
+      id = state.sequence,
+      blob = await (await api(`music/${id}/${name}`)).blob();
+    if (id !== state.sequence) throw Error("Music job changed.");
+    if (!listen) download(blob, name);
+    else {
+      clearAudio();
+      const audio = el("audio");
+      audio.src = URL.createObjectURL(blob);
+      audio.hidden = false;
+      audioJob = id;
+      await audio.play();
+    }
+  } catch (error) {
+    setText("status", error.message);
+  }
+}
+el("saveMusic").onclick = () => musicFile(false);
+el("monitorMusic").onclick = () => musicFile(true);
+if (
+  ["master", "sides", "listen"].includes(
+    sessionStorage.getItem("ea-music-mode")
+  )
+)
+  el("musicMode").value = sessionStorage.getItem("ea-music-mode");
+el("musicMode").addEventListener("change", () =>
+  sessionStorage.setItem("ea-music-mode", el("musicMode").value)
+);
 showView("trial");
 render();
 if (!key) el("access").showModal();
