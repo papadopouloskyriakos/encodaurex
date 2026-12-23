@@ -192,6 +192,148 @@ void import(Driver &web, const Path &wav) {
   web.type("#file", wav);
   web.click("#run");
 }
+void full_gate(Driver &web, const Path &dir) {
+  auto downloads = dir / "downloads";
+  auto viewport = [&](int width, int height) {
+    web.call("POST", "/goog/cdp/execute",
+             {{"cmd", "Emulation.setDeviceMetricsOverride"},
+              {"params",
+               {{"width", width},
+                {"height", height},
+                {"deviceScaleFactor", 1},
+                {"mobile", false}}}});
+  };
+  auto fits = [&] {
+    check(web.script(
+              "return document.documentElement.scrollHeight<=innerHeight && "
+              "document.documentElement.scrollWidth<=innerWidth") == true,
+          "control room overflows viewport");
+  };
+  for (auto width : {1366, 390}) {
+    viewport(width, width == 390 ? 844 : 768);
+    for (auto view : {"trial", "player", "results", "journal"}) {
+      web.click(std::string("[data-view=") + view + "]");
+      fits();
+    }
+  }
+  viewport(1366, 768);
+  auto option = [&](const std::string &selector, const std::string &value) {
+    web.script(
+        "let "
+        "select=document.querySelector(arguments[0]);select.value=arguments[1];"
+        "select.dispatchEvent(new Event('change',{bubbles:true}))",
+        {selector, value});
+  };
+  option("#journalFilter", "Simulation");
+  web.type("#runNote", "Native gate reference");
+  web.call("POST", "/refresh", Json::object());
+  web.click("[data-view=journal]");
+  web.wait(
+      "document.querySelector('#runNote').value==='Native gate reference'");
+  auto receipt =
+      Json::parse(contents(download(web, downloads, "#journalExport")));
+  check(receipt.at("source") == "Simulation" &&
+            receipt.at("note") == "Native gate reference" &&
+            receipt.at("report").at("recovered_bytes") == 4097,
+        "journal receipt differs after reload");
+  option("#journalFilter", "Imported WAV");
+  web.click("#compareOpen");
+  option("#baseline", receipt.at("id"));
+  web.wait("document.querySelector('#compare').innerText.includes('4097')");
+  web.script("document.querySelector('#compare').close()");
+  option("#journalFilter", "Tape · operator selected");
+  web.wait("!document.querySelector('#journalEmpty').hidden");
+  web.click("[data-view=trial]");
+  web.select("#mode", "cable");
+  web.click("#guideOpen");
+  web.wait(
+      "document.querySelector('#guideRoute').textContent.includes('HAT "
+      "line-in') && document.querySelectorAll('#guideList li').length===3");
+  web.script("document.querySelector('#guideRoute').closest('dialog').close()");
+  if (web.state().at("hardware") == true) {
+    web.click("#run");
+    web.wait("document.querySelector('#arm').open");
+    web.click("#arm button[value=cancel]");
+  } else
+    check(web.script("return document.querySelector('#run').disabled") == true,
+          "hardware control enabled on software host");
+  check(web.state().at("source") == "Simulation",
+        "arm dialog or hardware selection started a job");
+  web.select("#mode", "simulate");
+  check(web.state().value("music_available", false),
+        "full gate requires installed CPU models");
+  web.click("[data-view=player]");
+  auto save = [&](const std::string &name) {
+    web.select("#musicAsset", name);
+    return download(web, downloads, "#saveMusic");
+  };
+  auto run = [&](const std::string &asset) {
+    web.click("#musicRun");
+    web.wait("!document.querySelector('#musicResults').hidden && "
+             "Array.from(document.querySelector('#musicAsset').options).some("
+             "opt=>opt.value==='" +
+                 asset + "')",
+             90);
+  };
+  Path side_a;
+  for (auto bitrate : {"3", "6"}) {
+    web.select("#musicMode", "master");
+    web.click("#useDemo");
+    web.select("#musicRate", bitrate);
+    auto stereo = web.script(
+        "const "
+        "done=arguments[arguments.length-1];document.querySelector('#"
+        "musicInput').files[0].arrayBuffer().then(buffer=>{let data=new "
+        "DataView(buffer),peaks=[0,0],leak=false;for(let i=0;i<48000;i++){let "
+        "left=data.getInt16(44+i*4,true),right=data.getInt16(46+i*4,true);if(i<"
+        "24000){leak ||= right!==0;peaks[0]=Math.max(peaks[0],left)}else{leak "
+        "||= "
+        "left!==0;peaks[1]=Math.max(peaks[1],right)}}done(buffer.byteLength==="
+        "192044&&!leak&&peaks.every(p=>p>0))}).catch(()=>done(false))",
+        Json::array(), true);
+    check(stereo == true, "stereo test sample changed");
+    run("clean.ecdc");
+    auto clean = save("clean.ecdc"), decoded = save("clean-codec.wav");
+    side_a = save("side-a.wav");
+    auto side_b = save("side-b.wav");
+    web.call("POST", "/refresh", Json::object());
+    web.click("[data-view=player]");
+    web.wait("!document.querySelector('#musicResults').hidden");
+    web.select("#musicMode", "sides");
+    web.type("#musicInput", side_b.string() + "\n" + side_a.string());
+    run("recovered.ecdc");
+    check(file_hash(clean) == file_hash(save("recovered.ecdc")) &&
+              file_hash(decoded) == file_hash(save("reconstructed.wav")),
+          "reverse-side recovery differs");
+    check(Json::parse(contents(save("report.json"))).at("buffer").at("mode") ==
+              "offline playback model, no audio device",
+          "file recovery mislabeled");
+    web.select("#musicMode", "listen");
+    web.type("#musicInput", clean);
+    run("reconstructed.wav");
+    web.click("#monitorMusic");
+    web.wait("!document.querySelector('#audio').hidden && "
+             "document.querySelector('#audio').ended",
+             20);
+  }
+  auto duplicate = dir / "duplicate.wav";
+  fs::copy_file(side_a, duplicate);
+  web.select("#musicMode", "sides");
+  web.type("#musicInput", side_a.string() + "\n" + duplicate.string());
+  web.click("#musicRun");
+  web.wait("document.querySelector('#status').textContent.includes('Music job "
+           "failed') && document.querySelector('#musicResults').hidden",
+           90);
+  web.click("[data-view=trial]");
+  web.select("#mode", "simulate");
+  web.click("#run");
+  web.wait("!document.querySelector('#results').hidden && "
+           "document.querySelector('#verdict').textContent==='Clean pass'");
+  web.click("#lock");
+  web.wait("document.querySelector('#access').open && "
+           "sessionStorage.getItem('ea-owner')===null && "
+           "sessionStorage.getItem('ea-journal')===null");
+}
 void gate(Driver &web, const std::string &url, const Path &key,
           const Path &dir) {
   web.call("POST", "/url", {{"url", url}});
@@ -295,8 +437,9 @@ void gate(Driver &web, const std::string &url, const Path &key,
 } // namespace
 int main(int argc, char **argv) {
   try {
-    check(argc == 5,
-          "usage: encodaurex-browser-gate DRIVER CHROME URL PRIVATE_KEY");
+    bool full = argc == 6 && std::string(argv[5]) == "--full";
+    check(argc == 5 || full, "usage: encodaurex-browser-gate DRIVER CHROME URL "
+                             "PRIVATE_KEY [--full]");
     umask(0077);
     char pattern[] = "/tmp/ea-webdriver-XXXXXX";
     check(mkdtemp(pattern), "cannot create browser workspace");
@@ -311,6 +454,11 @@ int main(int argc, char **argv) {
     fs::create_directory(dir / "downloads");
     Driver driver(fs::canonical(argv[1]), fs::canonical(argv[2]), dir);
     gate(driver, argv[3], argv[4], dir);
+    if (full) {
+      full_gate(driver, dir);
+      std::cout
+          << "Native Chromium control room and both music rates passed.\n";
+    }
     std::cout << "Native Chromium capture and reimport gate passed. No "
                  "hardware activated.\n";
     return 0;

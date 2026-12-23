@@ -5,6 +5,81 @@ replacement that has passed its release gates. Keep both implementations while
 comparing them. Do not remove system Python or Bash. Keep the kernel driver in C
 and the existing HTML, CSS and browser JavaScript. Live Tape is separate work.
 
+## What can run without Python
+
+Use `-DENCODAUREX_NATIVE_PACKAGE=ON` **in a fresh prefix** to install the
+ELF mixer helper as `libexec/bench-io` and omit the reference Python files.
+This is a staging option, not a live upgrade. Installing over an older prefix
+does not remove files from that installation. The normal release settings and
+the existing privileged helpers stay unchanged. Add `-DENCODAUREX_REQUIRE_PLAYER=ON`
+for a complete player build. Missing SDK headers then fail configuration.
+
+The workstation can now build the encoder, both dynamic decoders and all six
+static split variants directly from the official 48 kHz checkpoint. It checks
+the digest of the same bytes that it reads and never executes pickle code. No
+previously exported graph, Python package execution or model download is
+needed. Native ATen inference checks every decoder sample, every encoder code
+and the normalization scale before the tool publishes a directory. These
+dependencies are for model preparation, not for the Cubie player.
+
+Install the CPU LibTorch SDK, ONNX C++ and matching Protobuf development
+libraries, libarchive, the ONNX Runtime headers and a matching shared runtime.
+Use `Torch_DIR` rather than adding LibTorch to the global CMake prefix path.
+Otherwise its bundled Protobuf headers can shadow the system ONNX headers.
+If LibTorch is outside the loader search path, set the workstation library
+path to its trusted `lib` directory when running the installed exporter.
+
+```sh
+cmake -S . -B build/workstation -DCMAKE_BUILD_TYPE=Release \
+  -DENCODAUREX_NATIVE_PACKAGE=ON -DENCODAUREX_BUILD_MODEL_TOOLS=ON \
+  -DTorch_DIR="$torch/share/cmake/Torch" -DENCODAUREX_ORT_INCLUDE_DIR="$ort_headers" \
+  -DENCODAUREX_TEST_CHECKPOINT="$weights" -DENCODAUREX_TEST_ORT_LIBRARY="$ort_library"
+cmake --build build/workstation
+ctest --test-dir build/workstation --output-on-failure
+cmake --install build/workstation --prefix "$fresh_prefix"
+"$fresh_prefix/bin/encodaurex-export" encoder "$weights" "$work/encoder" "$ort_library"
+"$fresh_prefix/bin/encodaurex-export" decoder "$weights" "$work/decoder" "$ort_library"
+"$fresh_prefix/bin/encodaurex-export" split-hybrid-conv "$weights" "$work/split" "$ort_library"
+"$fresh_prefix/bin/encodaurex-partition" "$work/split" stage2 "$work/parts"
+"$fresh_prefix/bin/encodaurex-partition" lower "$work/split/back.onnx" "$work/probe" \
+  --prefix /3/Slice_output_0 --native-elu
+```
+
+The example assumes an existing private `$work` directory. Each output must
+be new. Older graphs containing ONNX Constant nodes also need the trusted
+absolute `ENCODAUREX_ORT_LIBRARY` for folding before partitioning or lowering.
+Build generated `candidate.cc` and `replay.cc` with the matched SDK as in
+[the NPU guide](NPU-INFERENCE.md). `--native-norm` also requires its reviewed
+internal GroupNorm headers. A generated probe is not a compiled NBG. A
+simulator result is not silicon evidence. Packaging a supplied NBG does not
+prove which graph produced it. Keep NPU release pins in place.
+
+`-DENCODAUREX_BUILD_OVERLAY_TOOL=ON` adds `encodaurex-check-overlay` and needs
+libfdt development files. It compares local base and merged DTBs and can run
+the ten negative checks. It neither installs the overlay nor contacts a board.
+Set `ENCODAUREX_TEST_BASE_DTB` and `ENCODAUREX_TEST_MERGED_DTB` to register
+that fixture in CTest. After installing a complete native package, run
+`build/workstation/encodaurex-package-test "$fresh_prefix"` before adding
+private models, profiles or runtime libraries. It checks the installed files
+and rejects leftover scripts. It does not replace tracing real workflows.
+
+The C++ Chromium gate accepts `DRIVER CHROME URL PRIVATE_KEY`. Add `--full`
+to exercise the journal, desktop and phone layouts, both music rates, side
+recovery, listening in the browser, duplicate-side rejection and lock. The
+full gate needs installed encoder and decoder models. Use a disposable console
+for acceptance. The gate will not replace an operator's active job or saved
+capture. Keep the independent implementations until release parity passes.
+
+## Open release gates
+
+The standalone benchmark and hardware diagnostic workflows and the remainder
+of the independent test suite still need behavioral parity. The native install
+option is not a claim that every reference workflow has migrated. The staged
+controller still needs a fresh 6 kbit/s target run, sustained validation,
+mixer/watchdog verification, guarded selection and rollback and the native
+Chromium gate through the actual proxy. The hardware pause applies. No
+cassette round trip has been established by this migration.
+
 ## Compatibility map
 
 The names below omit `.py`. Tests named `test_*` and `native_*` refer to the
