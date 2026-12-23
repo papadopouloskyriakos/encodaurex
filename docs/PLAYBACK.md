@@ -72,6 +72,14 @@ check submitted 190,560 frames with software gain 1/16. The ALSA sink
 drained and closed, with no XRUNs or suspends. All mixer controls matched
 the baseline afterwards. This verifies submission, not sound at a speaker.
 
+The first installed 3 kbit/s check finished playback and rolled back the
+lease, but failed its 120-second final CPU readback. The kernel still showed
+416 MHz at the deadline. A separate read then observed 2002 MHz, DRAM
+performance, unchanged mixer values and both PCMs closed. That run remains
+failed. The controller now allows up to 180 seconds of **read-only** final
+observation after closing the lease. It still fails unless it actually sees
+the full ceiling. No lease, thermal limit or active playback window was extended.
+
 ## Prepare a private configuration
 
 Use the verified model bundles and isolated CPU runtime described in the

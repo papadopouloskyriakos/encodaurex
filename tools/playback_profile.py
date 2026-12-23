@@ -152,7 +152,7 @@ def verify_restored(monitor, before, result, errors):
     except BaseException as error:
         errors.append('final protection verification ' + type(error).__name__)
     try:
-        result['final_max_observations'] = original_ceiling(120)
+        result['final_max_observations'] = original_ceiling(180)
         result['original_max_readback_verified'] = True
     except BaseException as error:
         result['original_max_readback_verified'] = False

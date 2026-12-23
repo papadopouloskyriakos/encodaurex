@@ -14,12 +14,35 @@ from unittest.mock import Mock, patch
 from encodaurex.live import inspect_input
 from tools.frequency_lease import parse_args as lease_args
 from tools.guard_npu import finish_reason, lease_identity, parse_args as guard_args
-from tools.playback_profile import completion_verdict, load_config, verify_restored, worker_command
+from tools.playback_profile import completion_verdict, load_config, original_ceiling, verify_restored, worker_command
 from encodaurex.playback import audio_verdict
 from encodaurex.sustained import finished
 
 
 class ProfileTests(unittest.TestCase):
+    def test_passive_teardown_waits_for_actual_ceiling(self):
+        for restored_at in (132, 182):
+            with self.subTest(restored_at=restored_at):
+                elapsed = [0]
+
+                def wait(seconds):
+                    elapsed[0] += seconds
+
+                def read(path):
+                    if path.name == 'cpuinfo_max_freq' or elapsed[0] >= restored_at:
+                        return '2002000'
+                    return '416000'
+
+                with patch('tools.playback_profile.time.monotonic', lambda: elapsed[0]), \
+                        patch('tools.playback_profile.time.sleep', wait), \
+                        patch('pathlib.Path.read_text', read):
+                    if restored_at == 132:
+                        self.assertEqual(original_ceiling(180)[-1], [132, 2002000])
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, 'not observed') as caught:
+                            original_ceiling(180)
+                        self.assertEqual(caught.exception.observations[-1], [180, 416000])
+
     def test_incomplete_cpu_readback_keeps_other_cleanup_evidence(self):
         before = {'fixture': 'protections'}
         monitor = Mock()
