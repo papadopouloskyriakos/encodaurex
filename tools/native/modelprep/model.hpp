@@ -11,6 +11,8 @@ inline void require(bool ok, const std::string &message) {
   if (!ok)
     throw Error(message);
 }
+Weights read_weights(const Path &path);
+std::string sha(const Bytes &bytes);
 std::string contract(bool encoder);
 std::string graph(const Weights &, bool encoder, bool phase);
 std::pair<std::string, std::string>

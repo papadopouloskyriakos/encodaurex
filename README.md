@@ -67,8 +67,11 @@ in this repository.
 
 ## Try the offline modem
 
-No Radxa, tape deck or sound card is needed for this step. From the repository
-root, use Python 3.9 or newer. There are no extra dependencies.
+No Radxa, tape deck or sound card is needed for this step. With a native
+build, use `encodaurex demo demo.wav` and `encodaurex decode demo.wav recovered.bin`
+in a fresh directory. See the [C++ build and diagnostic guide](docs/CPP-PORT.md)
+for dependencies and release gates. The independent reference below uses
+Python 3.9 or newer with no extra dependencies for the offline modem.
 
 ```sh
 ea_demo_dir=$(mktemp -d)

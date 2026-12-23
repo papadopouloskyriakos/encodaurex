@@ -70,11 +70,60 @@ full gate needs installed encoder and decoder models. Use a disposable console
 for acceptance. The gate will not replace an operator's active job or saved
 capture. Keep the independent implementations until release parity passes.
 
+## Native diagnostics
+
+Four standalone commands now run without Python or a shell wrapper.
+None starts a daemon or opens a sound device.
+
+| Command | What it measures |
+| --- | --- |
+| `encodaurex-thermal-probe --inventory` or `--seconds 120` | Read-only Linux thermal inventory or an idle window. The window reports temperature medians and peaks, CPU time, interrupt and idle deltas. Process rankings exclude reused PIDs and never read command lines. It requires eight thermal zones. |
+| `encodaurex-benchmark-inference --model DIR --plan PLAN.json --output NEW_DIR` | ONNX CPU decode at one or two threads. Plans can measure unpaced decode, paced decode, or concurrent verified modem recovery. Single-thread `--a76` requires an identified allowed core. |
+| `encodaurex-benchmark-codec --weights CHECKPOINT --output NEW_DIR INPUT.ecdc` | CPU decode directly from the official checkpoint with ATen. Default mode starts a fresh worker per input. `--paced` keeps a warm worker and paces setup, not the measured decode. Build this with the optional workstation model tools. The player does not require LibTorch. |
+| `encodaurex-check-viplite` | One guarded invocation of a hashed control, full or partitioned NBG. Checks the target, ports, quantization, driver interrupt and teardown before publishing output. No CPU fallback. Built with the matching VIPLite headers. |
+
+For an inference plan use one to eight uniquely named trials. Names accept
+ASCII letters, digits, hyphens and underscores. For example use
+`[{"name":"first","mode":"paced","input":"/private/clip.ecdc"}]`.
+For `concurrent` supply a v2 transport WAV and `ecdc_sha256` for its payload.
+Both modem recoveries must match. Both benchmarks require real, readable
+Linux thermal sensors in normal use. The capture limit is 120 seconds of
+source audio per trial and the independent wall time limits still apply.
+Inputs and outputs are regular files. The result directory must be new.
+
+`results.json` records `COMPLETE` or `STOPPED`, preparation and trial receipts.
+Use `wall_seconds` for the native file decode including PCM output. For
+ONNX, `inference_seconds` and the individual JSONL segment times exclude
+output. A cold checkpoint trial also reports `process_seconds`. Do not mix
+these measurements with historical Python timings. Earlier completed trials
+and a failed inference trial's segment log survive a stop. An interrupted
+decode does not publish a partial WAV. Initial refusal before worker startup
+does not create a result directory.
+
+The VIPLite CLI takes `--library DIR --nbg FILE --sha256 DIGEST --output NEW_FILE`.
+Use `--control` for the tiny FP32 control. Real graphs require `--input FILE`
+and `--input-sha256 DIGEST`. The default stage is `full`. The other stages
+are `stage2` and `stage3`. `--dfp13` is only valid for the full real graph.
+It must run as the unprivileged worker of `encodaurex-npu-guard` on the
+reviewed target. A mock ABI test does not run this hardware command.
+
+The optional host parity gates use the original checkpoint, independent WAV
+fixtures and both bitrates. Add `ENCODAUREX_TEST_BENCH_MODEL` (decoder directory),
+`ENCODAUREX_TEST_BENCH_FIXTURES` (matching `input-{3k,6k}.ecdc` and
+`reference-{3k,6k}.wav`), `ENCODAUREX_TEST_MUSIC_ENCODER` (encoder directory)
+and `ENCODAUREX_TEST_PLAYER_SPLIT` (pinned front graph directory) to the
+workstation CMake configuration above. CTest covers cold and warm checkpoint
+decode, unpaced and paced inference, two concurrent modem recoveries, packed
+codes and scales at eight clip lengths, and the accelerator's real CPU tail
+and inactive full-block boundary. These benchmark tests substitute sensor
+readings only in the test executable. They do not bypass the installed guard.
+
 ## Open release gates
 
-The standalone benchmark and hardware diagnostic workflows and the remainder
-of the independent test suite still need behavioral parity. The native install
-option is not a claim that every reference workflow has migrated. The staged
+Offline comparisons now cover both standalone benchmarks, thermal inventory
+and window fixtures, and the VIPLite control and stage interfaces. Workstation
+parity does not certify target timing, real interrupts, physical ALSA failure
+and recovery, or every case in the independent reference suite. The staged
 controller still needs a fresh 6 kbit/s target run, sustained validation,
 mixer/watchdog verification, guarded selection and rollback and the native
 Chromium gate through the actual proxy. The hardware pause applies. No

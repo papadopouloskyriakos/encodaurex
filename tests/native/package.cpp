@@ -19,6 +19,9 @@ void audit(const fs::path &root) {
                                   "bin/encodaurex-play",
                                   "bin/encodaurex-profile",
                                   "bin/encodaurex-profile-receipt",
+                                  "bin/encodaurex-thermal-probe",
+                                  "bin/encodaurex-check-viplite",
+                                  "bin/encodaurex-benchmark-inference",
                                   "lib/libencodaurex-decode.so",
                                   "libexec/bench-io",
                                   "libexec/encodaurex-frequency-lease",
@@ -29,6 +32,13 @@ void audit(const fs::path &root) {
                                   "share/encodaurex/bench.js",
                                   "share/encodaurex/mark-on-dark.svg",
                                   "LICENSE"};
+#ifdef EA_AUDIT_MODEL_TOOLS
+  needed.insert({"bin/encodaurex-export", "bin/encodaurex-partition",
+                 "bin/encodaurex-benchmark-codec"});
+#endif
+#ifdef EA_AUDIT_OVERLAY
+  needed.insert("bin/encodaurex-check-overlay");
+#endif
   for (auto &entry : fs::recursive_directory_iterator(root)) {
     auto path = entry.path();
     auto relative = path.lexically_relative(root).generic_string();

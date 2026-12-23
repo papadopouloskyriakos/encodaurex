@@ -61,4 +61,26 @@ inline Music inspect(const Bytes &data) {
   require(cursor == data.size(), "unexpected trailing ECDC data");
   return music;
 }
+inline std::vector<int64_t> unpack_codes(const Bytes &data, const Part &part,
+                                         size_t books) {
+  std::vector<int64_t> codes(4 * part.tokens);
+  size_t bit = 0;
+  for (size_t token = 0; token < part.tokens; token++)
+    for (size_t book = 0; book < books; book++) {
+      unsigned code = 0;
+      for (unsigned idx = 0; idx < 10; idx++, bit++)
+        code |= ((data[part.begin + 4 + bit / 8] >> (bit % 8)) & 1) << idx;
+      codes[book * part.tokens + token] = code;
+    }
+
+  return codes;
+}
+inline std::string digest_hex(const Bytes &data) {
+  std::string hash;
+  for (auto byte : digest(data)) {
+    hash += "0123456789abcdef"[byte >> 4];
+    hash += "0123456789abcdef"[byte & 15];
+  }
+  return hash;
+}
 } // namespace ea

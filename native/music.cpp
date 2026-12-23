@@ -4,9 +4,7 @@
 #include <iostream>
 #include <set>
 #ifdef EA_ORT
-#define ORT_API_MANUAL_INIT
-#include <dlfcn.h>
-#include <onnxruntime_cxx_api.h>
+#include "cpu_session.hpp"
 #endif
 
 namespace ea {
@@ -116,29 +114,6 @@ Json sides(const std::vector<std::string> &args) {
           {"sha256", hex(hash)}};
 }
 #ifdef EA_ORT
-class OrtRuntime {
-  void *library;
-
-public:
-  OrtRuntime() {
-    const char *configured = getenv("ENCODAUREX_ORT_LIBRARY");
-    Path name = configured ? Path(configured)
-                           : std::filesystem::canonical("/proc/self/exe")
-                                     .parent_path()
-                                     .parent_path() /
-                                 "runtime/libonnxruntime.so.1.32.0";
-    require(name.is_absolute(),
-            "set ENCODAUREX_ORT_LIBRARY to the trusted runtime library");
-    library = dlopen(name.c_str(), RTLD_NOW | RTLD_LOCAL);
-    require(library, "cannot load ONNX Runtime");
-    auto base = reinterpret_cast<decltype(&OrtGetApiBase)>(
-        dlsym(library, "OrtGetApiBase"));
-    require(base && base()->GetApi(ORT_API_VERSION),
-            "incompatible ONNX runtime");
-    Ort::InitApi(base()->GetApi(ORT_API_VERSION));
-  }
-  ~OrtRuntime() { dlclose(library); }
-};
 Bytes cpu_encode(const Path &input, const Path &model, int books) {
   Wave source(input);
   size_t samples = source.signal.frames;
@@ -222,29 +197,7 @@ Json cpu_decode(const Bytes &data, const Music &music, const Path &model,
                 const std::optional<Path> &path, int threads) {
   using Clock = std::chrono::steady_clock;
   const auto start = Clock::now();
-  auto manifest_data = load(model / "manifest.json", 1024 * 1024),
-       graph = load(model / "decoder.onnx", 100000000);
-  auto manifest = Json::parse(manifest_data);
-  require(manifest["contract"] == "encodaurex-48khz-fp32-v1" &&
-              manifest["checkpoint_sha256"] ==
-                  "7e698e3eb4399126705ace95fd10d59cfdfdfc92e741787b0d6af0da81bc"
-                  "0961" &&
-              manifest["graph_sha256"] == hex(digest(graph)) &&
-              manifest["graph_bytes"] == graph.size(),
-          "CPU model manifest mismatch");
-  OrtRuntime runtime;
-  Ort::Env env(ORT_LOGGING_LEVEL_WARNING, "encodaurex");
-  Ort::SessionOptions options;
-  options.SetIntraOpNumThreads(threads);
-  options.SetInterOpNumThreads(1);
-  options.SetExecutionMode(ORT_SEQUENTIAL);
-  options.AddConfigEntry("session.intra_op.allow_spinning", "0");
-  options.AddConfigEntry("session.inter_op.allow_spinning", "0");
-  Ort::Session session(env, graph.data(), graph.size(), options);
-  require(session.GetInputCount() == 2 && session.GetOutputCount() == 1,
-          "incorrect CPU model interfaces");
-  auto memory =
-      Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
+  CpuSession session(model, threads);
   std::unique_ptr<Output> output;
   std::unique_ptr<Writer> writer;
   if (path) {
@@ -262,30 +215,9 @@ Json cpu_decode(const Bytes &data, const Music &music, const Path &model,
   Json latencies = Json::array();
   for (auto part : music.frames) {
     const auto segment_start = Clock::now();
-    std::vector<int64_t> codes(4 * part.tokens);
-    size_t bit = 0;
-    for (size_t token = 0; token < part.tokens; token++)
-      for (size_t book = 0; book < music.books; book++) {
-        unsigned code = 0;
-        for (unsigned idx = 0; idx < 10; idx++, bit++)
-          code |= ((data[part.begin + 4 + bit / 8] >> (bit % 8)) & 1) << idx;
-        codes[book * part.tokens + token] = code;
-      }
-    int64_t shape[] = {1, 4, int64_t(part.tokens)}, flag_shape[] = {1};
-    float flag = music.books == 4 ? 1 : 0;
-    std::array<Ort::Value, 2> inputs{
-        Ort::Value::CreateTensor<int64_t>(memory, codes.data(), codes.size(),
-                                          shape, 3),
-        Ort::Value::CreateTensor<float>(memory, &flag, 1, flag_shape, 1)};
-    const char *names[] = {"codes", "use_four"}, *outname = "audio";
-    auto values = session.Run(Ort::RunOptions{nullptr}, names, inputs.data(), 2,
-                              &outname, 1);
-    auto check = values[0].GetTensorTypeAndShapeInfo();
+    auto audio_tensor = session.segment(data, part, music.books);
     size_t length = part.tokens * 320;
-    require(check.GetElementType() == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT &&
-                check.GetShape() == std::vector<int64_t>{1, 2, int64_t(length)},
-            "invalid decoder shape");
-    const float *audio = values[0].GetTensorData<float>();
+    const float *audio = audio_tensor.GetTensorData<float>();
     for (size_t idx = 0; idx < part.count; idx++) {
       left[idx] += audio[idx] * part.scale * weight[idx];
       right[idx] += audio[length + idx] * part.scale * weight[idx];
