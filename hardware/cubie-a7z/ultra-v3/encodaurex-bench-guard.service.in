@@ -1,0 +1,14 @@
+[Unit]
+Description=Restore the EncodAurex bench mixer if its operator disappears
+
+[Service]
+Type=oneshot
+User=@BENCH_USER@
+SupplementaryGroups=audio
+ExecStart=/usr/local/libexec/encodaurex-bench-guard watchdog /run/encodaurex-bench-guard
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/run/encodaurex-bench-guard
+PrivateTmp=yes
+TimeoutStartSec=70

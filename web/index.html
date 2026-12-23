@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>EncodAurex · Tape bench</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/bench.css" />
+    <script src="/bench.js" defer></script>
+  </head>
+  <body>
+    <div class="shell">
+      <header>
+        <a href="/" aria-label="EncodAurex home"
+          ><img src="/mark.svg" alt="" /><strong>EncodAurex</strong></a
+        ><span class="strap">DIGITAL MUSIC. ANALOG TAPE.</span
+        ><span id="linkstate">Not connected</span>
+      </header>
+      <nav aria-label="Bench views">
+        <button aria-current="page" data-view="trial">01 <b>Trial</b></button
+        ><button data-view="player">02 <b>Player</b></button
+        ><button data-view="results">03 <b>Results</b></button>
+      </nav>
+      <main>
+        <div class="heading">
+          <div>
+            <span class="eyebrow" id="kicker">WORKBENCH / 01</span>
+            <h1 id="title">Tape trial</h1>
+          </div>
+          <span id="source">No source</span>
+        </div>
+        <section class="instrument" aria-label="Stereo measurement display">
+          <div class="plate">
+            <span>STEREO LEVEL</span><span id="meterlabel">NO MEASUREMENT</span>
+          </div>
+          <canvas
+            id="meters"
+            role="img"
+            aria-label="No measured levels yet"
+          ></canvas>
+          <div class="plate">
+            <span>48 kHz · 2 CHANNELS</span><span>dBFS / RMS</span>
+          </div>
+        </section>
+        <section id="trial" class="workspace">
+          <div class="copy">
+            <span class="eyebrow" id="step">01 / PREPARE</span>
+            <h2 id="actionTitle">Choose a signal path</h2>
+            <p id="hint">
+              Rehearse with the known signal before using a cable or cassette.
+            </p>
+          </div>
+          <div class="controls">
+            <label for="mode">Signal path</label
+            ><select id="mode">
+              <option value="simulate">Simulation · no hardware</option>
+              <option value="import">Import a captured WAV</option>
+              <option value="cable">Physical cable loop</option>
+              <option value="record">Record to cassette</option></select
+            ><input
+              type="file"
+              id="file"
+              accept=".wav,audio/wav"
+              hidden
+            /><button id="run" class="primary">Run rehearsal</button>
+          </div>
+        </section>
+        <section id="player" class="workspace" hidden>
+          <div class="copy">
+            <span class="eyebrow">REFERENCE / MONITOR</span>
+            <h2>Trial reference</h2>
+            <p>
+              Listen to the test signal in this browser. This does not drive the
+              Cubie or prove a tape recording.
+            </p>
+          </div>
+          <div class="controls">
+            <button id="loadAudio">Load reference</button
+            ><audio id="audio" controls hidden></audio
+            ><button id="downloadWav" class="text">Save trial WAV ↓</button>
+          </div>
+        </section>
+        <section id="results" class="workspace" hidden>
+          <div class="copy">
+            <span class="eyebrow" id="resultsource">BENCH / REPORT</span>
+            <h2 id="verdict">No result yet</h2>
+            <p id="summary">
+              Run or import a trial to inspect the measured evidence.
+            </p>
+          </div>
+          <div class="controls">
+            <dl id="metrics"></dl>
+            <div id="reporttools" hidden>
+              <button id="page" class="text">More metrics →</button
+              ><button id="export" class="text">Export JSON ↓</button>
+            </div>
+          </div>
+        </section>
+      </main>
+      <footer>
+        <span id="status" role="status">Connect to the owner console.</span
+        ><button id="stop" disabled>■ &nbsp; Stop</button>
+      </footer>
+    </div>
+    <dialog id="access">
+      <form id="unlock">
+        <span class="eyebrow">OWNER CONSOLE</span>
+        <h2>Connect to your bench</h2>
+        <p>
+          Enter the owner key from your Cubie. It stays in this browser tab.
+        </p>
+        <label for="key">Owner key</label
+        ><input
+          id="key"
+          type="password"
+          autocomplete="off"
+          required
+          maxlength="64"
+        />
+        <p id="authError" role="alert"></p>
+        <button class="primary">Connect</button>
+      </form>
+    </dialog>
+    <dialog id="arm">
+      <form method="dialog">
+        <span class="eyebrow">PHYSICAL HARDWARE</span>
+        <h2 id="armTitle">Confirm the signal path</h2>
+        <p id="armHint"></p>
+        <div>
+          <button value="cancel" autofocus>Cancel</button
+          ><button value="confirm" class="primary">Confirm and start</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

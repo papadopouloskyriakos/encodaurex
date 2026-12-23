@@ -12,7 +12,7 @@ you turn the cassette over.
 > **Working software, physical tape still ahead.** The offline modem recovers
 > data from stereo PCM, tracks speed variation and repairs limited packet loss.
 > EnCodec and an A733 NPU playback path have been tested with generated music.
-> MIC ULTRA+ input, continuous Live Tape and an actual cassette flip remain open.
+> The ULTRA V3 physical stereo cable loop passed. Continuous Live Tape and an actual cassette flip remain open.
 
 [Bench plan](docs/VALIDATION.md) / [Project charter](docs/CHARTER.md) / [Brand kit](docs/brand/README.md)
 
@@ -22,8 +22,11 @@ you turn the cassette over.
 and the owner reported the J3 repair complete. J3 remains unused. The Cubie
 registers the ULTRA V3 for playback and capture. The [corrected machine
 driver](hardware/cubie-a7z/ultra-v3/README.md) passes unplugged ADC checks.
-Playback has been tested through the controller's internal loop. A known
-analog stereo signal has not yet been verified end to end. The [earlier shutdown
+Both the controller loop and a real headphone-out to line-in cable were tested.
+The cable returned all 4,097 known bytes unchanged with no correction. Separate
+left and right markers arrived on the correct channels with about 40 dB of
+conservative separation at the tested level. No cassette was involved.
+See the [native tape bench and first C60 procedure](docs/NATIVE-BENCH.md). The [earlier shutdown
 note](docs/HARDWARE-2026-12-20.md) records the original incident.
 
 The latest [bounded playback profile](docs/PLAYBACK.md) uses real EnCodec at
@@ -209,8 +212,8 @@ makes it through the flip with no buffer underrun or audible gap.
 | Hardware | Readiness and next check |
 | --- | --- |
 | [Toshiba AUREX AX-W10C](https://www.aurex.jp/products/ax-w10c/) | Record distinct signals through AUX and recover both from the wired headphone output. |
-| [Radxa Cubie A7Z](https://docs.radxa.com/en/cubie/a7z) with Allwinner A733 and 8 GB RAM | Software modem and NPU decoder tested. Physical input, concurrent live transport and sustained larger-buffer playback remain unverified. |
-| [RaspiAudio MIC ULTRA+](https://raspiaudio.com/product/ultra/) | Correctly aligned 48 kHz stereo ADC capture verified with the line jack unplugged. Physical left and right input mapping remains untested. |
+| [Radxa Cubie A7Z](https://docs.radxa.com/en/cubie/a7z) with Allwinner A733 and 8 GB RAM | Physical stereo input verified. Concurrent live tape transport and sustained larger-buffer playback remain unverified. |
+| [RaspiAudio MIC ULTRA+](https://raspiaudio.com/product/ultra/) | The ULTRA V3 passed a physical stereo cable loop at 48 kHz. Deck levels and tape performance remain unknown. |
 | RTM Type I cassettes | Start with C60, the length Toshiba recommends. Repeat the tests separately on C90. |
 
 **Start with a cable.** With input monitoring off and levels low, loop the

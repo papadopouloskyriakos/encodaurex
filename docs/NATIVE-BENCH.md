@@ -1,0 +1,102 @@
+# Native tape bench
+
+The C++20 bench runs without a Python interpreter. The Python tools remain
+the independent compatibility reference. This is not yet a replacement for
+the complete accelerated player. Do not change the selected playback release
+on the strength of a file test or a cable result.
+
+## Build and rehearse
+
+Install CMake, a C++20 compiler and the development packages for zlib, OpenSSL,
+ALSA, cpp-httplib and nlohmann-json. Use a private install prefix.
+
+```sh
+cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release
+cmake --build build/native --parallel 2
+cmake --install build/native --prefix "$PWD/build/install"
+bench="$PWD/build/install/bin/encodaurex"
+run=$(mktemp -d)
+"$bench" trial prepare "$run/trial.wav"
+"$bench" trial analyze "$run/trial.wav" --report "$run/rehearsal.json"
+"$bench" console "$run/owner.key" 8473
+```
+
+Open `http://127.0.0.1:8473` and enter the contents of the private owner key
+in your browser. For a remote console forward the **same** port over owner
+SSH. Do not bind a public reverse proxy or include the key in the URL.
+The browser needs no external assets. Refreshing does not restart a job.
+Only the last job is kept in memory. Export its JSON before the next job.
+The reference player plays into the browser, not the HAT. Input files are
+never accepted as proof of physical tape. Raw media is not kept in Git.
+
+The native CLI supports v1 and v2 encode/decode, v2 scan, calibration,
+deterministic original music, speed simulation and impairment. Use
+`codec inspect` on an ECDC file and `player split INPUT.ecdc A.wav B.wav`
+or `player recover B.wav A.wav OUTPUT.ecdc` for two self-identifying sides.
+For optional CPU decode supply a matching ONNX Runtime SDK include directory
+with `-DENCODAUREX_ORT_INCLUDE_DIR=...` and set `ENCODAUREX_ORT_LIBRARY` to
+the absolute path of your trusted native ONNX Runtime library. Use
+`cpu decode INPUT.ecdc OUTPUT.wav --model MODEL_DIR` or `cpu stream` with
+the same input and model and no output path. Pipe PCM only from stdout.
+The prepared model and weights are not distributed in the source repository.
+
+## Measured before the first cassette
+
+On 23 December 2026 a browser-operated Cubie A7Z trial played the reference
+through the ULTRA V3 headphone jack and captured its physical line input.
+All 4,097 bytes matched with normal channel order, zero repairs, zero
+missing packets and zero clipped samples. Raw solo-tone levels were about
+−49.5 and −49.7 dBFS RMS. All 63 mixer controls returned to their previous
+values. A separate unattended watchdog expiry restored the baseline without
+an attached console. These are cable and rollback results, not tape results.
+
+On one separate Cubie file decode the native modem took 0.102 s elapsed
+and 0.054 s CPU with 10,536 KiB peak RSS. Python took 0.797 s elapsed
+and 0.647 s CPU with 20,412 KiB peak RSS on the same 4,097-byte payload.
+Both digests matched. Times include process startup. A single short run is
+not a sustained playback, temperature or latency benchmark.
+
+The system service binds to loopback only. Its key is in
+`/var/lib/encodaurex-bench/owner.key` on the Cubie and is readable only by
+the owner. Forward local port 8473 to the same loopback port on the Cubie.
+The separate `bench-current` link selects the web bench. It does not select
+the existing NPU player. Stopping `encodaurex-bench.service` disables the
+web interface. The guard is a separate unprivileged system service. Never
+stop the guard or change the release while its `armed` file exists.
+
+## First C60
+
+1. Select **Simulation** first. A clean rehearsal must return 4,097 of 4,097
+   bytes with no repair. Its receipt is marked Simulation, not Tape.
+2. A physical job requires the supported ULTRA V3 configuration and an active
+   independent system watchdog. Keep other audio clients off the HAT. Do not
+   force a busy device, lift the thermal protections or enable input monitoring.
+3. Fit a blank C60 and wind beyond its clear leader. Connect HAT headphone
+   out to deck AUX in. Select **Record to cassette**, press Record on the deck,
+   then send the trial. The browser cannot operate the mechanical transport.
+4. Stop and rewind to before the tones. Connect deck headphone out to HAT
+   line-in. Start the 25-second replay capture, then press Play on the deck.
+   Stop the deck when the trial ends. Leave ample time for both markers.
+5. Check channel order, clipping, speed difference, repairs, missing packets
+   and byte equality. Export the report. A clean pass is not the same as a
+   corrected pass. An unrecoverable or ambiguous capture fails. A passing
+   short trial does not establish full-side capacity or side-flip continuity.
+
+The analyzer accepts uncompressed 48 kHz stereo 16- or 32-bit PCM WAVs
+between 5 and 120 seconds. It looks for measured channel tones and an end
+marker. It estimates speed relative to the generated trial and reports raw
+levels before gain correction. Only the selected modem span is decoded.
+The mandatory v2 end record, parity, digest and final known-byte comparison
+remain independent checks. A missing field on failure is unknown, not zero.
+
+## Repeat the software gates
+
+```sh
+ENCODAUREX_NATIVE="$bench" python3 tests/native_bench_gate.py -v
+python3 tests/native_browser_gate.py http://127.0.0.1:8473 "$run/owner.key" "$run/screens"
+```
+
+The first gate needs NumPy. The second needs Playwright and Chromium.
+Neither opens a hardware device by default. Add `--physical` only for a
+guarded Cubie with the cable already connected. The Python test tools are
+not dependencies of the deployed console.

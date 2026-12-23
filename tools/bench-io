@@ -1,0 +1,88 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+export LC_ALL=C
+export PATH=/usr/bin:/bin
+root=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
+binary=$root/bin/encodaurex
+run=$2
+[[ $run = /* && -d $run && -O $run && ! -L $run ]]
+mode=$1
+cd -- "$run"
+hp='Headphone Playback Volume'
+speaker='Speaker Playback Volume'
+keys=("$hp" 'Left Output Mixer PCM Playback Switch' 'Right Output Mixer PCM Playback Switch' 'Left Input Boost Mixer LINPUT3 Volume' 'Right Input Boost Mixer RINPUT3 Volume' "$speaker")
+baseline=('0,0' off off 0 0 '104,104')
+identity() {
+    [[ $(tr -d '\0' </proc/device-tree/model) = 'Radxa Cubie A7Z' && $(uname -r) = 6.6.98-8-aw2511 ]]
+    [[ $(basename "$(readlink -f /sys/bus/i2c/devices/7-001a/driver)") = wm8960 ]]
+    systemctl is-active --quiet encodaurex-ultra-v3.service
+}
+current() { amixer -c V3 contents; }
+readctl() { amixer -c V3 cget "name=$1" | sed -n 's/^  : values=//p'; }
+setctl() { amixer -q -c V3 cset "name=$1" "$2"; [[ $(readctl "$1") = "$2" ]]; }
+restore() {
+    identity && [[ -s boot && $(<boot) = "$(</proc/sys/kernel/random/boot_id)" ]] || return 1
+    for idx in "${!keys[@]}"; do setctl "${keys[idx]}" "${baseline[idx]}" || return 1; done
+    current > mixer.after && cmp -s mixer.before mixer.after
+}
+identity
+guard=/run/encodaurex-bench-guard
+if [[ $mode = watchdog ]]; then
+    [[ $PWD = "$guard" && -s armed ]]
+    ticket=$(<armed); [[ $ticket =~ ^[a-f0-9-]{36}$ ]]
+    printf '%s\n' "$ticket" > ready
+    trap 'rm -f ready' EXIT
+    for ((attempt=0;attempt<240;attempt++)); do
+        [[ -s armed && $(<armed) = "$ticket" ]] || exit 0
+        sleep .2
+    done
+    restore
+    rm -f armed
+    exit
+fi
+[[ $mode = cable || $mode = record || $mode = replay ]]
+[[ -d $guard && -O $guard && ! -L $guard ]]
+systemctl is-active --quiet encodaurex-bench-guard.path
+exec 8>"$guard/lock"
+flock -n 8 || { echo 'Another hardware trial is active' >&2; exit 1; }
+[[ ! -e $guard/armed && ! -e $guard/ready ]]
+for stream in /proc/asound/V3/pcm0{c,p}/sub0/status; do [[ $(cat "$stream") = closed ]]; done
+[[ -z $(systemctl --user list-timers --all --no-legend 'encodaurex-restore-*') ]]
+[[ -z $(systemctl list-timers --all --no-legend 'ea-v3-*') ]]
+current > mixer.before
+[[ $(grep -c '^numid=' mixer.before) = 63 && $(readctl 'loopback debug') = off && $(readctl 'ADC Data Output Select') = 0 && $(readctl 'DAC Mono Mix') = 0 ]]
+[[ $(readctl 'ADC PCM Capture Volume') = '195,195' && $(readctl 'Playback Volume') = '255,255' ]]
+for idx in "${!keys[@]}"; do [[ $(readctl "${keys[idx]}") = "${baseline[idx]}" ]]; done
+for side in Left Right; do
+    prefix=${side:0:1}
+    for key in "$side Output Mixer ${prefix}INPUT3 Switch" "$side Output Mixer Boost Bypass Switch" "$side Input Mixer Boost Switch" "Mono Output Mixer $side Switch"; do [[ $(readctl "$key") = off ]]; done
+    [[ $(readctl "$side Input Boost Mixer ${prefix}INPUT2 Volume") = 0 ]]
+done
+cat /proc/sys/kernel/random/boot_id > "$guard/boot"
+cp mixer.before "$guard/mixer.before"
+ticket=$(</proc/sys/kernel/random/uuid)
+printf '%s\n' "$ticket" > "$guard/new"
+mv "$guard/new" "$guard/armed"
+clean() {
+    status=$?; trap - EXIT TERM INT
+    if [[ -n ${child:-} ]]; then kill "$child" 2>/dev/null || :; wait "$child" 2>/dev/null || :; fi
+    if ( cd "$guard" && restore ); then rm -f -- "$guard/armed"; else echo 'Mixer restoration unverified; independent guard remains armed' >&2; exit 1; fi
+    exit "$status"
+}
+trap clean EXIT
+trap 'exit 130' TERM INT
+for ((attempt=0;attempt<30;attempt++)); do [[ -s $guard/ready && $(<"$guard/ready") = "$ticket" ]] && break; sleep .1; done
+[[ -s $guard/ready && $(<"$guard/ready") = "$ticket" ]]
+setctl "$speaker" '0,0'
+if [[ $mode != record ]]; then setctl "${keys[3]}" 3; setctl "${keys[4]}" 3; fi
+if [[ $mode != replay ]]; then setctl "${keys[1]}" on; setctl "${keys[2]}" on; setctl "$hp" '103,103'; fi
+if [[ $mode = cable ]]; then
+    "$binary" io-capture capture.wav 16 & child=$!
+    for ((attempt=0;attempt<150;attempt++)); do if grep -q '^state: *RUNNING' /proc/asound/V3/pcm0c/sub0/status; then break; fi; kill -0 "$child"; sleep .01; done
+    grep -q '^state: *RUNNING' /proc/asound/V3/pcm0c/sub0/status
+    grep -Eq "^owner_pid *: *$child$" /proc/asound/V3/pcm0c/sub0/status
+    "$binary" io-play trial.wav 20
+    wait "$child"; unset child
+elif [[ $mode = record ]]; then "$binary" io-play trial.wav 20
+else "$binary" io-capture capture.wav 25; fi

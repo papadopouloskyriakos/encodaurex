@@ -1,0 +1,314 @@
+#include "bench.hpp"
+#include <atomic>
+#include <fcntl.h>
+#include <fstream>
+#include <httplib.h>
+#include <mutex>
+#include <openssl/crypto.h>
+#include <openssl/rand.h>
+#include <spawn.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <thread>
+#include <unistd.h>
+
+extern char **environ;
+namespace ea {
+namespace {
+std::string token(const Path &path) {
+  if (!std::filesystem::exists(path)) {
+    std::array<uint8_t, 32> random;
+    require(RAND_bytes(random.data(), random.size()) == 1,
+            "cannot generate owner key");
+    std::string value;
+    for (auto byte : random) {
+      value += "0123456789abcdef"[byte >> 4];
+      value += "0123456789abcdef"[byte & 15];
+    }
+    Output file(path);
+    file.write(value.data(), value.size());
+    file.commit();
+  }
+  int fd = open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+  require(fd >= 0, "cannot open owner key");
+  struct stat info {};
+  std::string value(64, ' ');
+  bool ok = !fstat(fd, &info) && S_ISREG(info.st_mode) && info.st_size == 64 &&
+            info.st_uid == geteuid() && !(info.st_mode & 077) &&
+            read(fd, value.data(), 64) == 64;
+  close(fd);
+  require(ok, "owner key must be a private 64-character file");
+  return value;
+}
+std::string text(const Path &path, size_t bound) {
+  auto bytes = load(path, bound);
+  return {bytes.begin(), bytes.end()};
+}
+struct Temp {
+  Path path;
+  Temp() {
+    Path parent = std::filesystem::temp_directory_path();
+    std::string name = (parent / "encodaurex-trial-XXXXXX").string();
+    require(mkdtemp(name.data()), "cannot create private workspace");
+    path = name;
+  }
+  ~Temp() {
+    std::error_code error;
+    std::filesystem::remove_all(path, error);
+  }
+};
+void json_reply(httplib::Response &res, const Json &value, int status = 200) {
+  res.status = status;
+  res.set_content(value.dump(), "application/json");
+}
+class Jobs {
+  std::mutex mutex;
+  std::thread thread;
+  pid_t child = -1;
+  bool stopping = false, running = false, recorded = false;
+  unsigned sequence = 0;
+  Path root, stimulus;
+  Json state;
+  int execute(std::vector<std::string> args, const Path &log) {
+    std::vector<char *> pointers;
+    for (auto &arg : args)
+      pointers.push_back(arg.data());
+    pointers.push_back(nullptr);
+    posix_spawn_file_actions_t files;
+    posix_spawn_file_actions_init(&files);
+    posix_spawn_file_actions_addopen(&files, 1, log.c_str(),
+                                     O_WRONLY | O_CREAT | O_APPEND, 0600);
+    posix_spawn_file_actions_adddup2(&files, 1, 2);
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
+    posix_spawnattr_setpgroup(&attr, 0);
+    pid_t pid = -1;
+    int error = 0;
+    {
+      std::lock_guard lock(mutex);
+      if (stopping)
+        error = ECANCELED;
+      else
+        error = posix_spawn(&pid, pointers[0], &files, &attr, pointers.data(),
+                            environ);
+      child = pid;
+    }
+    posix_spawnattr_destroy(&attr);
+    posix_spawn_file_actions_destroy(&files);
+    require(!error, "could not start job");
+    int status;
+    pid_t waited;
+    do {
+      waited = waitpid(pid, &status, 0);
+    } while (waited < 0 && errno == EINTR);
+    {
+      std::lock_guard lock(mutex);
+      child = -1;
+      require(!stopping, "stopped by operator");
+    }
+    return waited == pid && WIFEXITED(status) ? WEXITSTATUS(status) : 2;
+  }
+
+public:
+  Jobs(Path prefix, Path wav)
+      : root(std::move(prefix)), stimulus(std::move(wav)),
+        state({{"phase", "ready"},
+               {"source", "none"},
+               {"sequence", 0},
+               {"hardware", std::filesystem::exists("/proc/asound/V3")}}) {}
+  ~Jobs() {
+    stop();
+    if (thread.joinable())
+      thread.join();
+  }
+  Json get() {
+    std::lock_guard lock(mutex);
+    return state;
+  }
+  void stop() {
+    std::lock_guard lock(mutex);
+    if (running) {
+      stopping = true;
+      state["phase"] = "stopping";
+      if (child > 0)
+        kill(-child, SIGTERM);
+    }
+  }
+  bool start(std::string mode, std::string upload) {
+    std::lock_guard lock(mutex);
+    if (running)
+      return false;
+    if (mode == "replay" && !recorded)
+      throw Error("record the trial before replay");
+    if (thread.joinable())
+      thread.join();
+    bool hardware = mode == "record" || mode == "cable" || mode == "replay";
+    if (hardware)
+      require(state["hardware"] == true, "ULTRA V3 is not available");
+    if (mode == "record")
+      recorded = false;
+    running = true;
+    stopping = false;
+    state.erase("detail");
+    state.erase("report");
+    state["phase"] = "running";
+    state["operation"] = mode;
+    state["source"] = mode == "simulate" ? "Simulation"
+                      : mode == "import" ? "Imported WAV"
+                      : mode == "cable"  ? "Cable"
+                                         : "Tape · operator selected";
+    state["sequence"] = ++sequence;
+    thread = std::thread([this, mode, upload = std::move(upload), hardware]() {
+      Json result;
+      std::string detail, phase = "complete";
+      try {
+        Temp temp;
+        auto dir = temp.path;
+        auto input = dir / "capture.wav", log = dir / "io.log";
+        if (mode == "import") {
+          Output file(input);
+          file.write(upload.data(), upload.size());
+          file.commit();
+        } else if (mode == "simulate")
+          input = stimulus;
+        else if (hardware) {
+          std::filesystem::copy_file(stimulus, dir / "trial.wav");
+          int code = execute(
+              {(root / "libexec/bench-io").string(), mode, dir.string()}, log);
+          if (code) {
+            detail = "Hardware preflight, I/O or mixer restoration failed";
+            throw Error(detail);
+          }
+        }
+        if (mode != "record") {
+          auto report = dir / "report.json";
+          int code =
+              execute({(root / "bin/encodaurex").string(), "trial", "analyze",
+                       input.string(), "--report", report.string()},
+                      log);
+          require(code < 2 && std::filesystem::exists(report),
+                  "invalid or unsupported capture");
+          result = Json::parse(text(report, 1024 * 1024));
+          if (code)
+            phase = "failed";
+        } else
+          phase = "recorded";
+      } catch (const std::exception &error) {
+        detail = error.what();
+        phase = "failed";
+      }
+      std::lock_guard done(mutex);
+      if (stopping)
+        phase = "stopped";
+      if (mode == "record" && phase == "recorded")
+        recorded = true;
+      if (!result.is_null()) {
+        result["source"] = state["source"];
+        state["report"] = result;
+      }
+      if (!detail.empty())
+        state["detail"] = detail;
+      state["phase"] = phase;
+      running = false;
+    });
+    return true;
+  }
+};
+} // namespace
+int console(const Path &token_file, int port) {
+  require(port >= 1024 && port <= 65535, "invalid local console port");
+  auto secret = token(token_file);
+  Temp temp;
+  Path wav = temp.path / "trial.wav";
+  {
+    Output output(wav);
+    Writer writer(output);
+    prepare(writer);
+    writer.finish();
+  }
+  auto prefix = std::filesystem::canonical("/proc/self/exe")
+                    .parent_path()
+                    .parent_path(),
+       assets = prefix / "share/encodaurex";
+  require(std::filesystem::is_regular_file(assets / "index.html"),
+          "install the console assets first");
+  Jobs jobs(prefix, wav);
+  httplib::Server server;
+  server.new_task_queue = []() { return new httplib::ThreadPool(3); };
+  server.set_payload_max_length(47 * 1024 * 1024);
+  server.set_read_timeout(12);
+  server.set_write_timeout(12);
+  server.set_default_headers(
+      {{"Cache-Control", "no-store"},
+       {"X-Content-Type-Options", "nosniff"},
+       {"Referrer-Policy", "no-referrer"},
+       {"Content-Security-Policy",
+        "default-src 'self'; object-src 'none'; frame-ancestors 'none'; "
+        "base-uri 'none'; form-action 'none'; media-src 'self' blob:"}});
+  server.set_pre_routing_handler(
+      [&](const httplib::Request &req, httplib::Response &res) {
+        auto host = req.get_header_value("Host");
+        auto suffix = ":" + std::to_string(port);
+        bool ok = host == "127.0.0.1" + suffix || host == "localhost" + suffix;
+        if (req.has_header("Origin"))
+          ok = ok && req.get_header_value("Origin") == "http://" + host;
+        if (!ok) {
+          json_reply(res, {{"error", "invalid console origin"}}, 403);
+          return httplib::Server::HandlerResponse::Handled;
+        }
+        if (req.path.starts_with("/api/")) {
+          auto auth = req.get_header_value("Authorization");
+          if (auth.size() != 71 || !auth.starts_with("Bearer ") ||
+              CRYPTO_memcmp(auth.data() + 7, secret.data(), 64) != 0) {
+            json_reply(res, {{"error", "owner key required"}}, 401);
+            return httplib::Server::HandlerResponse::Handled;
+          }
+        }
+        return httplib::Server::HandlerResponse::Unhandled;
+      });
+  for (auto [url, name, mime] :
+       {std::tuple{"/", "index.html", "text/html; charset=utf-8"},
+        {"/bench.css", "bench.css", "text/css"},
+        {"/bench.js", "bench.js", "application/javascript"},
+        {"/mark.svg", "mark-on-dark.svg", "image/svg+xml"}}) {
+    auto data = text(assets / name, 1024 * 1024);
+    server.Get(url, [data = std::move(data), mime](const auto &, auto &res) {
+      res.set_content(data, mime);
+    });
+  }
+  server.Get("/api/state",
+             [&](const auto &, auto &res) { json_reply(res, jobs.get()); });
+  server.Get("/api/stimulus", [&](const auto &, auto &res) {
+    res.set_content(text(wav, 4 * 1024 * 1024), "audio/wav");
+  });
+  server.Post("/api/stop", [&](const auto &, auto &res) {
+    jobs.stop();
+    json_reply(res, jobs.get());
+  });
+  server.Post(
+      R"(/api/run/(simulate|import|cable|record|replay))",
+      [&](const auto &req, auto &res) {
+        try {
+          std::string mode = req.matches[1];
+          if (mode == "import")
+            require(req.body.size() >= 44, "select a stereo WAV capture");
+          else
+            require(req.body.empty(), "unexpected action body");
+          if (mode == "record" || mode == "replay" || mode == "cable")
+            require(req.get_header_value("X-Bench-Arm") == mode,
+                    "hardware action was not armed");
+          bool started = jobs.start(mode, req.body);
+          json_reply(res,
+                     started ? jobs.get()
+                             : Json{{"error", "another job is running"}},
+                     started ? 202 : 409);
+        } catch (const Error &error) {
+          json_reply(res, {{"error", error.what()}}, 400);
+        }
+      });
+  require(server.listen("127.0.0.1", port), "cannot listen on console port");
+  return 0;
+}
+} // namespace ea

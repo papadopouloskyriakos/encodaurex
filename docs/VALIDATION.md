@@ -63,6 +63,13 @@ reported the repair complete. J3 remains unused. The mounted ULTRA V3 is
 registered for stereo playback and capture. The controller's internal digital
 loop does not replace the low-level stereo cable check below.
 
+The physical stereo cable baseline passed on 23 December 2026. Sixteen solo
+tone windows across two nominal trials had correct channel order with about
+40 dB of conservative separation. No samples clipped and ALSA reported no
+overruns or underruns. The 4,097-byte v2 transfer passed unchanged. The
+erasure controls were applied offline to the captured waveform. No cassette
+has been recorded or replayed. See the [first C60 procedure](NATIVE-BENCH.md).
+
 Run these checks in order. Record the device models and revisions, board and audio
 driver, operating system and kernel, sample format and rate, channel routing,
 levels, cassette type and test duration. Mark untested items as untested. Keep raw

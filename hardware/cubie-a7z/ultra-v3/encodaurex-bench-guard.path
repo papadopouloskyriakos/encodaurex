@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch for a bounded EncodAurex hardware trial
+
+[Path]
+PathExists=/run/encodaurex-bench-guard/armed
+
+[Install]
+WantedBy=multi-user.target

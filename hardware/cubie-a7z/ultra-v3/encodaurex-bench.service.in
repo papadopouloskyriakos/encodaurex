@@ -1,0 +1,24 @@
+[Unit]
+Description=Owner-only EncodAurex tape bench
+After=network.target encodaurex-bench-guard.path
+Requires=encodaurex-bench-guard.path
+
+[Service]
+Type=simple
+User=@BENCH_USER@
+SupplementaryGroups=audio
+ExecStart=@BENCH_HOME@/.local/share/encodaurex/bench-current/bin/encodaurex console /var/lib/encodaurex-bench/owner.key 8473
+StateDirectory=encodaurex-bench
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/run/encodaurex-bench-guard
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+TimeoutStopSec=15
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
