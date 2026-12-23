@@ -16,6 +16,14 @@ def fits(page):
     assert size[0] <= size[1] and size[2] <= size[3], size
 
 
+def check_repo_link(region):
+    link = region.get_by_role('link', name='GitHub repository (opens in a new tab)')
+    expect(link).to_be_visible()
+    expect(link).to_have_attribute('href', 'https://github.com/papadopouloskyriakos/encodaurex')
+    expect(link).to_have_attribute('target', '_blank')
+    assert {'noopener', 'noreferrer'} <= set(link.get_attribute('rel').split())
+
+
 def check(page, url, key):
     errors, hardware_calls = [], []
     page.on('pageerror', lambda error: errors.append(str(error)))
@@ -23,10 +31,12 @@ def check(page, url, key):
             request.url.endswith(('/run/cable', '/run/record', '/run/replay')) else None)
     page.set_viewport_size({'width': 1366, 'height': 768})
     page.goto(url)
+    check_repo_link(page.locator('#access'))
     assert page.request.get(url.rstrip('/') + '/api/state').status == 401
     page.get_by_label('Owner key', exact=True).fill(key)
     page.get_by_role('button', name='Connect', exact=True).click()
     expect(page.locator('#access')).to_be_hidden()
+    check_repo_link(page.locator('footer'))
     page.locator('#mode').select_option('cable')
     page.locator('#guideOpen').click()
     expect(page.locator('#guideRoute')).to_contain_text('HAT line-in')

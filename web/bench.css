@@ -395,8 +395,23 @@ footer {
   color: var(--dim);
   font-size: 13px;
 }
-#stop {
+.repo-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  color: var(--mint);
+  font-size: 13px;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+footer .repo-link {
   margin-left: auto;
+}
+#access .repo-link {
+  margin-top: 8px;
+}
+#stop {
   min-width: 80px;
 }
 dialog {
