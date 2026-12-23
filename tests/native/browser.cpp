@@ -1,0 +1,321 @@
+#include "profile_config.hpp"
+#include <arpa/inet.h>
+#include <curl/curl.h>
+
+using namespace ea::safety;
+namespace fs = std::filesystem;
+namespace {
+class Driver {
+  std::string address, session;
+  std::unique_ptr<Child> driver;
+  static size_t receive(char *data, size_t size, size_t count, void *context) {
+    auto &output = *static_cast<std::string *>(context);
+    if (output.size() + size * count > 65536)
+      return 0;
+    output.append(data, size * count);
+    return size * count;
+  }
+
+public:
+  Json request(const std::string &verb, const std::string &path,
+               const Json &body = nullptr) {
+    std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl(curl_easy_init(),
+                                                             curl_easy_cleanup);
+    check(bool(curl), "curl initialization failed");
+    std::string url = address + path, response, payload = body.dump();
+    std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)> headers(
+        curl_slist_append(nullptr,
+                          "Content-Type: application/json; charset=utf-8"),
+        curl_slist_free_all);
+    curl_easy_setopt(curl.get(), CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl.get(), CURLOPT_NOPROXY, "*");
+    curl_easy_setopt(curl.get(), CURLOPT_CUSTOMREQUEST, verb.c_str());
+    curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT, 90L);
+    curl_easy_setopt(curl.get(), CURLOPT_CONNECTTIMEOUT, 2L);
+    curl_easy_setopt(curl.get(), CURLOPT_HTTPHEADER, headers.get());
+    if (!body.is_null())
+      curl_easy_setopt(curl.get(), CURLOPT_POSTFIELDS, payload.c_str());
+    curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, receive);
+    curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &response);
+    check(curl_easy_perform(curl.get()) == CURLE_OK,
+          "local WebDriver unavailable");
+    auto result = Json::parse(response).at("value");
+    if (result.contains("error"))
+      throw std::runtime_error("WebDriver " +
+                               result.at("error").get<std::string>() + " on " +
+                               path.substr(path.find_last_of('/') + 1));
+    return result;
+  }
+  Driver(const Path &binary, const Path &browser, const Path &dir) {
+    Fd socket_fd(socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0));
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t size = sizeof(addr);
+    check(
+        socket_fd.value >= 0 &&
+            !bind(socket_fd.value, reinterpret_cast<sockaddr *>(&addr), size) &&
+            !getsockname(socket_fd.value, reinterpret_cast<sockaddr *>(&addr),
+                         &size),
+        "cannot reserve local port");
+    int port = ntohs(addr.sin_port);
+    socket_fd.reset();
+    address = "http://127.0.0.1:" + std::to_string(port);
+    Fd log(open((dir / "webdriver.log").c_str(),
+                O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0600));
+    driver = std::make_unique<Child>(
+        std::vector<std::string>{binary, "--port=" + std::to_string(port)},
+        log.value, -1, log.value);
+    bool ready = false;
+    for (int retry = 0; retry < 100 && !ready; ++retry) {
+      check(driver->poll() < 0, "WebDriver exited");
+      try {
+        ready = request("GET", "/status").at("ready") == true;
+      } catch (const std::exception &) {
+      }
+      if (!ready)
+        std::this_thread::sleep_for(50ms);
+    }
+    check(ready, "WebDriver not ready");
+    Json chrome = {
+        {"binary", browser.string()},
+        {"args",
+         {"--headless=new", "--remote-debugging-pipe",
+          "--disable-dev-shm-usage", "--window-size=1366,768", "--no-first-run",
+          "--disable-background-networking"}},
+        {"prefs",
+         {{"download.default_directory", (dir / "downloads").string()},
+          {"download.prompt_for_download", false},
+          {"profile.default_content_setting_values.automatic_downloads", 1}}}};
+    auto result = request(
+        "POST", "/session",
+        {{"capabilities",
+          {{"alwaysMatch",
+            {{"browserName", "chrome"}, {"goog:chromeOptions", chrome}}}}}});
+    session = "/session/" + result.at("sessionId").get<std::string>();
+  }
+  ~Driver() {
+    try {
+      if (!session.empty())
+        request("DELETE", session);
+    } catch (...) {
+    }
+  }
+  Json call(std::string method, std::string path, Json body = nullptr) {
+    return request(method, session + path, body);
+  }
+  Json script(std::string code, Json args = Json::array(), bool async = false) {
+    return call("POST", async ? "/execute/async" : "/execute/sync",
+                {{"script", code}, {"args", args}});
+  }
+  std::string element(const std::string &selector) {
+    return call("POST", "/element",
+                {{"using", "css selector"}, {"value", selector}})
+        .at("element-6066-11e4-a52e-4f735466cecf")
+        .get<std::string>();
+  }
+  void click(const std::string &selector) {
+    try {
+      call("POST", "/element/" + element(selector) + "/click", Json::object());
+    } catch (const std::exception &error) {
+      throw std::runtime_error(selector + ": " + error.what());
+    }
+  }
+  void type(const std::string &selector, const std::string &text) {
+    call("POST", "/element/" + element(selector) + "/value", {{"text", text}});
+  }
+  void select(const std::string &selector, const std::string &value) {
+    click(selector + " option[value='" + value + "']");
+  }
+  void wait(std::string expression, int seconds = 35) {
+    auto end = Clock::now() + std::chrono::seconds(seconds);
+    while (script("return Boolean(" + expression + ")") != true) {
+      check(Clock::now() < end, "browser timed out waiting for " + expression);
+      std::this_thread::sleep_for(100ms);
+    }
+  }
+  Json state() {
+    return script("const done=arguments[arguments.length-1]; "
+                  "fetch('/api/state',{headers:{Authorization:'Bearer "
+                  "'+sessionStorage.getItem('ea-owner')}}).then(r=>r.json())."
+                  "then(done).catch(()=>done(null))",
+                  Json::array(), true);
+  }
+};
+void append32(std::string &text, unsigned value) {
+  for (int index = 0; index < 4; ++index)
+    text.push_back(static_cast<char>(value >> (8 * index)));
+}
+std::string waveform() {
+  std::string raw = "WAVEJUNK";
+  append32(raw, 5);
+  raw.append("trial\0", 6);
+  raw += "fmt ";
+  append32(raw, 16);
+  raw.append("\x01\0\x02\0", 4);
+  append32(raw, 48000);
+  append32(raw, 384000);
+  raw.append("\x08\0\x20\0", 4);
+  raw += "data";
+  append32(raw, 25 * 48000 * 8);
+  std::string frame;
+  append32(frame, 4321);
+  append32(frame, static_cast<unsigned>(-7654));
+  raw.reserve(raw.size() + 25 * 48000 * 8);
+  for (int sample = 0; sample < 25 * 48000; ++sample)
+    raw += frame;
+  std::string out = "RIFF";
+  append32(out, raw.size());
+  return out + raw;
+}
+Path download(Driver &web, const Path &dir, const std::string &button) {
+  std::set<Path> before;
+  for (const auto &entry : fs::directory_iterator(dir))
+    before.insert(entry.path());
+  web.click(button);
+  auto until = Clock::now() + 60s;
+  while (Clock::now() < until) {
+    for (const auto &entry : fs::directory_iterator(dir)) {
+      auto path = entry.path();
+      if (!before.contains(path) &&
+          !path.filename().string().starts_with('.') &&
+          path.extension() != ".crdownload" && fs::is_regular_file(path))
+        return path;
+    }
+    std::this_thread::sleep_for(100ms);
+  }
+  throw std::runtime_error("browser download missing");
+}
+void import(Driver &web, const Path &wav) {
+  web.click("[data-view=trial]");
+  web.select("#mode", "import");
+  web.type("#file", wav);
+  web.click("#run");
+}
+void gate(Driver &web, const std::string &url, const Path &key,
+          const Path &dir) {
+  web.call("POST", "/url", {{"url", url}});
+  check(web.script(
+            "const u=new URL(arguments[0]); return location.origin===u.origin "
+            "&& (u.protocol==='https:' || (u.protocol==='http:' && "
+            "['localhost','127.0.0.1'].includes(u.hostname)))",
+            {url}) == true,
+        "untrusted or redirected sign-in origin");
+  web.type("#key", trim(contents(key, 128)));
+  web.click("#unlock button");
+  web.wait("!document.querySelector('#access').open");
+  auto initial = web.state();
+  check((initial.at("phase") == "ready" ||
+         (initial.at("phase") == "complete" &&
+          initial.at("source") == "Simulation")) &&
+            !initial.value("replay_available", false) &&
+            !initial.contains("music_files") && !initial.contains("capture_id"),
+        "refusing to replace an operator's live job or capture");
+  auto original = waveform();
+  auto input = dir / "source.wav", downloads = dir / "downloads";
+  store(input, original);
+  import(web, input);
+  auto failed =
+      "!document.querySelector('#results').hidden && "
+      "document.querySelector('#verdict').textContent==='Trial did not pass'";
+  web.wait(failed);
+  auto first = web.state().at("capture_id").get<std::string>();
+  auto path = "/api/capture/" + first + ".wav";
+  auto range = web.script(
+      "const done=arguments[arguments.length-1],p=arguments[0];(async()=>{let "
+      "a=await fetch(p),b=await fetch(p,{headers:{Authorization:'Bearer "
+      "'+sessionStorage.getItem('ea-owner'),Range:'bytes=90000-210099'}});done("
+      "[a.status,b.status,(await "
+      "b.arrayBuffer()).byteLength,b.headers.get('cache-control'),b.headers."
+      "get('content-type')]);})().catch(()=>done(null))",
+      {path}, true);
+  check(range.is_array() && range[0] == 401 && range[1] == 206 &&
+            range[2] == 120100 &&
+            range[3].get<std::string>().find("no-store") != std::string::npos &&
+            range[4] == "audio/wav",
+        "range or authorization gate failed");
+  web.call("POST", "/refresh", Json::object());
+  web.wait(failed);
+  web.call("POST", "/goog/cdp/execute",
+           {{"cmd", "Emulation.setDeviceMetricsOverride"},
+            {"params",
+             {{"width", 390},
+              {"height", 844},
+              {"deviceScaleFactor", 1},
+              {"mobile", false}}}});
+  check(web.script("return document.documentElement.scrollHeight<=innerHeight "
+                   "&& document.documentElement.scrollWidth<=innerWidth") ==
+            true,
+        "phone layout overflow");
+  auto saved = download(web, downloads, "#saveCapture"),
+       report = download(web, downloads, "#export");
+  check(contents(saved, 11 * 1024 * 1024) == original &&
+            saved.stem() == report.stem(),
+        "capture bytes or report filename differ");
+  auto verdict = Json::parse(contents(report));
+  check(verdict.at("verdict") == "fail" &&
+            verdict.at("source") == "Imported WAV",
+        "failed import mislabeled");
+  import(web, saved);
+  web.wait(failed);
+  check(web.state().at("capture_id").get<std::string>() != first &&
+            Json::parse(contents(download(web, downloads, "#export"))) ==
+                verdict,
+        "reanalyzed result differs");
+  check(web.script(
+            "const "
+            "done=arguments[arguments.length-1];fetch(arguments[0],{headers:{"
+            "Authorization:'Bearer "
+            "'+sessionStorage.getItem('ea-owner')}}).then(r=>done(r.status))",
+            {path}, true) == 404,
+        "expired capture still accessible");
+  web.click("[data-view=trial]");
+  web.select("#mode", "simulate");
+  web.click("[data-view=player]");
+  web.select("#musicMode", "reference");
+  auto clean = download(web, downloads, "#downloadWav");
+  import(web, clean);
+  auto passed = "!document.querySelector('#results').hidden && "
+                "document.querySelector('#verdict').textContent==='Clean pass'";
+  web.wait(passed);
+  check(file_hash(clean) == file_hash(download(web, downloads, "#saveCapture")),
+        "clean WAV changed");
+  store(input, std::string(90, 'x'));
+  import(web, input);
+  web.wait("document.querySelector('#status').textContent.includes('invalid or "
+           "unsupported capture')");
+  check(!web.state().contains("capture_id"), "invalid capture published");
+  web.select("#mode", "simulate");
+  web.click("#run");
+  web.wait(passed);
+  check(web.state().at("source") == "Simulation" &&
+            !web.state().contains("capture_id"),
+        "incorrect simulation evidence");
+}
+} // namespace
+int main(int argc, char **argv) {
+  try {
+    check(argc == 5,
+          "usage: encodaurex-browser-gate DRIVER CHROME URL PRIVATE_KEY");
+    umask(0077);
+    char pattern[] = "/tmp/ea-webdriver-XXXXXX";
+    check(mkdtemp(pattern), "cannot create browser workspace");
+    Path dir = pattern;
+    struct Cleanup {
+      Path root;
+      ~Cleanup() {
+        std::error_code error;
+        fs::remove_all(root, error);
+      }
+    } cleanup{dir};
+    fs::create_directory(dir / "downloads");
+    Driver driver(fs::canonical(argv[1]), fs::canonical(argv[2]), dir);
+    gate(driver, argv[3], argv[4], dir);
+    std::cout << "Native Chromium capture and reimport gate passed. No "
+                 "hardware activated.\n";
+    return 0;
+  } catch (const std::exception &error) {
+    std::cerr << error.what() << '\n';
+    return 1;
+  }
+}

@@ -14,7 +14,7 @@ you turn the cassette over.
 > EnCodec and an A733 NPU playback path have been tested with generated music.
 > The ULTRA V3 physical stereo cable loop passed. Continuous Live Tape and an actual cassette flip remain open.
 
-[Bench plan](docs/VALIDATION.md) / [Project charter](docs/CHARTER.md) / [Brand kit](docs/brand/README.md)
+[Bench plan](docs/VALIDATION.md) / [C++ migration ledger](docs/CPP-PORT.md) / [Project charter](docs/CHARTER.md) / [Brand kit](docs/brand/README.md)
 
 ## Current status
 

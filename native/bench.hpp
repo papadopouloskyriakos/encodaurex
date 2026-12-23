@@ -13,6 +13,7 @@
 #include <nlohmann/json.hpp>
 #include <numbers>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -64,9 +65,13 @@ class Wave {
 public:
   Signal signal{};
   int bits = 0;
+  std::span<const uint8_t> pcm() const { return samples; }
   explicit Wave(const Path &path);
   Wave(const Wave &) = delete;
   ~Wave();
+
+private:
+  std::span<const uint8_t> samples;
 };
 Bytes load(const Path &path, size_t bound);
 Bytes digest(const Bytes &data);

@@ -122,6 +122,7 @@ Wave::Wave(const Path &path) {
     require(offset == length && bits && start && size % (bits / 4) == 0,
             "incomplete WAV");
     signal.frames = size / (bits / 4);
+    samples = {mapped + start, size};
     signal.sample = [ptr = mapped + start, width = bits / 8](size_t frame) {
       Pair result;
       for (int side = 0; side < 2; side++) {

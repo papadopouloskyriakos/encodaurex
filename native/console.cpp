@@ -158,12 +158,12 @@ class Jobs {
   }
 
 public:
-  Jobs(Path prefix, Path wav)
+  Jobs(Path prefix, Path wav, bool hardware)
       : root(std::move(prefix)), stimulus(std::move(wav)),
         state({{"phase", "ready"},
                {"source", "none"},
                {"sequence", 0},
-               {"hardware", std::filesystem::exists("/proc/asound/V3")}}) {
+               {"hardware", hardware}}) {
 #ifdef EA_ORT
     state["music_available"] =
         std::filesystem::is_regular_file(root /
@@ -363,7 +363,8 @@ public:
   }
 };
 } // namespace
-int console(const Path &token_file, int port) {
+int serve_console(const Path &prefix, bool hardware, const Path &token_file,
+                  int port) {
   require(port >= 1024 && port <= 65535, "invalid local console port");
   auto secret = token(token_file);
   Temp temp;
@@ -374,13 +375,10 @@ int console(const Path &token_file, int port) {
     prepare(writer);
     writer.finish();
   }
-  auto prefix = std::filesystem::canonical("/proc/self/exe")
-                    .parent_path()
-                    .parent_path(),
-       assets = prefix / "share/encodaurex";
+  auto assets = prefix / "share/encodaurex";
   require(std::filesystem::is_regular_file(assets / "index.html"),
           "install the console assets first");
-  Jobs jobs(prefix, wav);
+  Jobs jobs(prefix, wav, hardware);
   httplib::Server server;
   server.new_task_queue = []() { return new httplib::ThreadPool(3); };
   server.set_payload_max_length(max_upload);
@@ -513,5 +511,10 @@ int console(const Path &token_file, int port) {
       });
   require(server.listen("127.0.0.1", port), "cannot listen on console port");
   return 0;
+}
+int console(const Path &token_file, int port) {
+  return serve_console(
+      std::filesystem::canonical("/proc/self/exe").parent_path().parent_path(),
+      std::filesystem::exists("/proc/asound/V3"), token_file, port);
 }
 } // namespace ea
