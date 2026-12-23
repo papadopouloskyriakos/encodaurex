@@ -152,6 +152,30 @@ fingerprint verification. The proxy receives only its own TLS credential and
 does not need the owner key. Restart it after certificate renewal. To restore
 SSH-only access, run `sudo systemctl disable --now encodaurex-lan.service`.
 
+### Optional Nginx Proxy Manager host
+
+To serve the same console on a named HTTPS origin on port 443, add both
+`BENCH_PROXY_NAME` (just the DNS name) and `BENCH_PROXY_IP` (the proxy's
+single LAN source IPv4 address) to `/etc/encodaurex-lan/network`. Restart
+only `encodaurex-lan.service`. The new host is accepted only from that
+peer inside the existing LAN subnet. Forwarded IP headers are not used.
+Omitting both settings keeps the direct LAN hosts alone on the allowlist.
+
+In Nginx Proxy Manager, use that domain, forward over **https** to the
+Cubie's LAN name on **8473**, and enable **Force SSL** with a certificate
+for the browser-facing name. Set an access list for the intended LAN or VPN
+clients. Preserve the browser's Host, Origin and Authorization headers.
+Do not inject the owner key or replace Origin. Disable asset caching. For
+WAV imports set `client_max_body_size 47m` and allow a 120-second upstream
+timeout. No WebSocket upgrade or extra public port is needed.
+
+Verify upstream TLS with `proxy_ssl_verify on`, `proxy_ssl_server_name on`,
+`proxy_ssl_name` set to the Cubie's LAN certificate name and
+`proxy_ssl_trusted_certificate` pointing to a read-only copy of its trusted
+certificate in the proxy container. Never copy the Cubie's private key.
+The new browser origin needs its own tab sign-in with the same owner key.
+To remove proxy support, remove the two settings and restart the LAN unit.
+
 ## First C60
 
 1. Select **Simulation** first. A clean rehearsal must return 4,097 of 4,097
