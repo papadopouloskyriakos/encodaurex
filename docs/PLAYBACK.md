@@ -11,12 +11,13 @@ an unattended daemon or a substitute for confirmed physical cooling.
 ## Native C++20 worker
 
 Set `"engine": "native"` to use C++ for ECDC parsing, CPU inference, VIPLite
-inference, overlap-add, pacing and PCM output. Omitting `engine` preserves the
-reference Python worker. The native worker does not import Python, NumPy or
-PyTorch. The foreground controller, independent thermal monitor and privileged
-rollback lease still use system Python. Never launch the worker directly or
-run the whole controller with sudo. The browser's **Listen** action runs a
-separate CPU file job and plays in the browser, not on the HAT.
+inference, overlap-add, pacing and PCM output. The native package also uses
+C++ for the foreground controller, independent thermal guard and bounded clock
+lease. It does not import Python, NumPy or PyTorch. Use the retained reference
+release for older profiles that do not explicitly select the native engine.
+Never launch the worker directly or run the whole controller with sudo. The
+browser's **Listen** action runs a separate CPU file job and plays in the
+browser, not on the HAT.
 
 Build on the target with the matching ONNX Runtime and VIPLite v2 SDK headers
 described in [NPU playback](NPU-PLAYBACK.md). Install to a new owner-private
@@ -24,10 +25,12 @@ prefix, not over the active release. On the bench build leave the player
 optional. On a player release require it so a missing SDK fails the build.
 
 ```sh
-cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DENCODAUREX_REQUIRE_PLAYER=ON \
+cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release \
+  -DENCODAUREX_NATIVE_PACKAGE=ON -DENCODAUREX_REQUIRE_PLAYER=ON \
   -DENCODAUREX_ORT_INCLUDE_DIR="$ort_headers" -DENCODAUREX_VIP_INCLUDE_DIR="$vip_headers"
-cmake --build "$build" --target encodaurex-play --parallel 2
-cmake --install "$build" --component Player --prefix "$release"
+cmake --build "$build" --parallel 2
+cmake --install "$build" --prefix "$release"
+"$build/encodaurex-package-test" "$release"
 ```
 
 Keep `runtime/libonnxruntime.so.1.32.0` and its license notices in the
@@ -37,14 +40,20 @@ assets are not included in Git. The player finds its own decoder library
 relative to its installed executable, not the build directory or caller's
 working directory. No linker-cache or system Python changes are needed.
 
-Run the installed `tools/playback_profile.py` with `--dry-run` first. The
-native worker command must point inside the intended release. Use a new
-output directory for the foreground run. For a release trial with an
-independently archived NPU WAV, verify the guard, PCM, IRQs, timing and
-rollback together from the checkout. This check only reads files.
+The board administrator installs the verified frequency lease under
+`/usr/local/libexec/encodaurex-frequency-lease` in a root-controlled path.
+No sudo rule should point into a user-writable release. Leave prior releases
+and their root-owned safeguards intact. Do not start a native run while a
+reference lease or another board workload is active.
+
+Use the selected player's private profile and a new result directory. The dry
+run must name the worker inside that release. Check the completed run against
+the independently archived PCM. The receipt verifier only reads files.
 
 ```sh
-python3 tests/native_profile_receipt.py "$ea_results" "$input" "$reference" playback
+"$release/bin/encodaurex-profile" "$config" --output "$ea_results" --dry-run
+"$release/bin/encodaurex-profile" "$config" --output "$ea_results"
+"$release/bin/encodaurex-profile-receipt" "$ea_results" "$input" "$reference" playback
 ```
 
 Use `validation30` instead of `playback` for the clocked 30-minute run. Add
@@ -132,20 +141,15 @@ is used only for the fixed, reviewed lease helper. The player and thermal
 guard remain unprivileged. There is no password prompt or account change.
 
 ```sh
-PYTHONPATH="$ea_repo:$ea_deps" python3 -I -B \
-  "$ea_repo/tools/playback_profile.py" "$ea_config" \
-  --output "$ea_results" --dry-run
-
-PYTHONPATH="$ea_repo:$ea_deps" python3 -I -B \
-  "$ea_repo/tools/playback_profile.py" "$ea_config" \
-  --output "$ea_results"
+"$release/bin/encodaurex-profile" "$ea_config" --output "$ea_results" --dry-run
+"$release/bin/encodaurex-profile" "$ea_config" --output "$ea_results"
 ```
 
 The dry run validates configuration, input integrity and bounds without
 opening devices, reading board controls or invoking privilege. The output
-directory must be new. The foreground controller ignores Python environment
-imports. Its unprivileged worker inherits the explicitly supplied isolated
-runtime path. Neither privileged helper uses that path.
+directory must be new. These commands need no Python environment. For the
+older reference controller use `tools/playback_profile.py` in the retained
+reference release, never alongside a native lease.
 
 The configured duration is a hard playback bound from 1 through 1800 seconds.
 The file must fit that duration. The controller never silently truncates a

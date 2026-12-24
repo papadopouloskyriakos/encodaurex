@@ -70,6 +70,11 @@ full gate needs installed encoder and decoder models. Use a disposable console
 for acceptance. The gate will not replace an operator's active job or saved
 capture. Keep the independent implementations until release parity passes.
 
+To check an existing result without starting a job, use `--saved-capture
+EXPECTED_WAV` instead of `--full`. Chromium downloads **Save capture WAV**
+and **Export JSON**, checks the audio bytes and report, and verifies that the
+same capture is still selected. This mode does not arm hardware or import a file.
+
 ## Native diagnostics
 
 Four standalone commands now run without Python or a shell wrapper.
@@ -118,16 +123,28 @@ codes and scales at eight clip lengths, and the accelerator's real CPU tail
 and inactive full-block boundary. These benchmark tests substitute sensor
 readings only in the test executable. They do not bypass the installed guard.
 
-## Open release gates
+## Cubie release evidence
 
-Offline comparisons now cover both standalone benchmarks, thermal inventory
-and window fixtures, and the VIPLite control and stage interfaces. Workstation
-parity does not certify target timing, real interrupts, physical ALSA failure
-and recovery, or every case in the independent reference suite. The staged
-controller still needs a fresh 6 kbit/s target run, sustained validation,
-mixer/watchdog verification, guarded selection and rollback and the native
-Chromium gate through the actual proxy. The hardware pause applies. No
-cassette round trip has been established by this migration.
+On 24 December 2026 the Cubie selected `735aa11` for both the bench and the
+foreground player. The owner console, mixer helper, independent mixer watchdog,
+playback supervisor, thermal guard and bounded clock leases use native binaries.
+The previous player and bench were reselected during a rollback drill before
+returning to the tested release. The owner key and proxy configuration did not change.
+
+| Check | Measured result |
+| --- | --- |
+| NPU short runs | At both 3 and 6 kbit/s, 190,560 stereo frames matched the independent PCM for that rate. Each run counted five hardware interrupts and verified clock restoration. |
+| NPU endurance | The 30-minute **clocked file sink**, at 6 kbit/s, returned 86,514,240 exact frames in 454 cycles. It counted 1,816 NPU blocks, 454 CPU tails and 1,817 interrupts. No gap, underrun or deadline miss. Peak 60.884 °C. Final thermal equilibrium and rollback both verified. |
+| Physical HAT output | The selected player submitted 190,560 frames to the HAT at 1/16 gain, with no XRUN or suspend. Drain and close succeeded. This is not a listening test. |
+| Physical stereo cable | The headphone output fed the line input. The staged and production trials each recovered 4,097 exact bytes in normal channel order. Neither needed repair or had a missing packet or clipped sample. |
+| Independent restoration | The native systemd watchdog restored all 63 controls after the capture helper was killed while the input PCM was running. Both PCMs closed. |
+| Actual HTTPS console | Chromium mastered, recovered and listened in the browser at both rates. It downloaded the physical capture and its JSON without replacing the result. Reimport through the proxy returned identical WAV bytes and analyzer measurements, with the source correctly labeled as an import. |
+
+The host suite passed 82 native tests and all 155 independent model-enabled
+reference tests. The fresh ARM64 package passed its install audit and all 63
+board CTests. These suites are not identical. Keep the independent references
+and rollback releases. No cassette recording, playback or tape flip has been
+tested. The next physical gate is the [short C60 trial](NATIVE-BENCH.md).
 
 ## Compatibility map
 
@@ -150,12 +167,12 @@ compare, not just the file to translate.
 | `test_alsa`, `test_a76_worker`, `test_inference_guard`, `test_frequency`, `test_thermal`, `test_npu_guard`, `test_profile`, `test_sustained`, `test_overlay`, `native_profile_receipt` | Native process, sensor, rollback and independent receipt tests. File-backed fixture results do not establish hardware restoration or a completed endurance run. |
 | `native_browser_gate`, `native_music_browser_gate`, `control_room_browser_gate`, `capture_browser_gate` | Native WebDriver client against real Chromium. Preserve sign-in, expiry, negative controls, responsive layout, artifact bytes and reports. The native failed-replay HTTP fixture is not a substitute for the browser gate. |
 
-The candidate `encodaurex-profile` accepts only an explicit `native` engine.
+The selected `encodaurex-profile` accepts only an explicit `native` engine.
 `--dry-run` verifies the input files and prints the worker command without
 creating an output or touching the board. `encodaurex-npu-guard --inspect`
 reads the board's sensors, reviewed trip points and settings without starting
-a worker. The native supervisor and its fixed-path privileged lease must pass
-the target parity gates before replacing the selected player controller.
+a worker. On any later release, repeat the target gates before replacing the
+selected player controller or its root-owned lease helper.
 
 ## Run the isolated gates
 
@@ -171,6 +188,13 @@ fixture starts a private loopback bench with the real analyzer and a fake deck.
 It checks record-only, failed decode, complete WAV after a helper error, stop
 and expiration. There is no production switch to fake a board or override
 privileged sysfs paths.
+
+`receipt-negative-controls` runs the installed-format receipt reader as a
+separate process on synthetic evidence. It accepts clean file and device
+reports and refuses incorrect PCM, missing hardware interrupts, missed
+deadlines, thermal or rollback errors, a short endurance run and failed ALSA
+drain or close. This tests what the verifier can reject. Only a new measured
+receipt can certify a board run.
 
 Build candidates in a new prefix. Never grant sudo over a user-writable
 executable. Install a privileged helper only from a verified build into a

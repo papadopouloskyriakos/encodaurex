@@ -118,7 +118,17 @@ public:
     try {
       call("POST", "/element/" + element(selector) + "/click", Json::object());
     } catch (const std::exception &error) {
-      throw std::runtime_error(selector + ": " + error.what());
+      auto context = script(
+          "const target=document.querySelector(arguments[0]); "
+          "return "
+          "{view:document.querySelector('[aria-current=page]')?.dataset.view, "
+          "mode:document.querySelector('#mode')?.value, "
+          "dialog:document.querySelector('dialog[open]')?.id, "
+          "visible:!!target?.getClientRects().length, "
+          "disabled:target?.disabled}",
+          {selector});
+      throw std::runtime_error(selector + ": " + error.what() + " " +
+                               context.dump());
     }
   }
   void type(const std::string &selector, const std::string &text) {
@@ -227,6 +237,9 @@ void full_gate(Driver &web, const Path &dir) {
   option("#journalFilter", "Simulation");
   web.type("#runNote", "Native gate reference");
   web.call("POST", "/refresh", Json::object());
+  web.wait(
+      "document.querySelector('#linkstate').textContent==='Owner connected' && "
+      "document.querySelector('#verdict').textContent==='Clean pass'");
   web.click("[data-view=journal]");
   web.wait(
       "document.querySelector('#runNote').value==='Native gate reference'");
@@ -251,6 +264,9 @@ void full_gate(Driver &web, const Path &dir) {
       "line-in') && document.querySelectorAll('#guideList li').length===3");
   web.script("document.querySelector('#guideRoute').closest('dialog').close()");
   if (web.state().at("hardware") == true) {
+    web.click("[data-view=trial]");
+    web.wait("document.querySelector('#mode').value==='cable' && "
+             "!document.querySelector('#run').disabled");
     web.click("#run");
     web.wait("document.querySelector('#arm').open");
     web.click("#arm button[value=cancel]");
@@ -334,8 +350,7 @@ void full_gate(Driver &web, const Path &dir) {
            "sessionStorage.getItem('ea-owner')===null && "
            "sessionStorage.getItem('ea-journal')===null");
 }
-void gate(Driver &web, const std::string &url, const Path &key,
-          const Path &dir) {
+void sign_in(Driver &web, const std::string &url, const Path &key) {
   web.call("POST", "/url", {{"url", url}});
   check(web.script(
             "const u=new URL(arguments[0]); return location.origin===u.origin "
@@ -346,6 +361,27 @@ void gate(Driver &web, const std::string &url, const Path &key,
   web.type("#key", trim(contents(key, 128)));
   web.click("#unlock button");
   web.wait("!document.querySelector('#access').open");
+}
+void saved_capture(Driver &web, const Path &dir, const Path &expected) {
+  const auto before = web.state();
+  check((before.at("phase") == "complete" || before.at("phase") == "failed") &&
+            before.contains("capture_id") && before.contains("report"),
+        "no completed capture and analyzer report to verify");
+  web.click("[data-view=results]");
+  web.wait("!document.querySelector('#saveCapture').hidden && "
+           "!document.querySelector('#saveCapture').disabled");
+  const auto audio = download(web, dir / "downloads", "#saveCapture");
+  const auto report = download(web, dir / "downloads", "#export");
+  check(file_hash(audio) == file_hash(expected) &&
+            audio.stem() == report.stem() &&
+            Json::parse(contents(report)) == before.at("report"),
+        "downloaded WAV or report differs from the expected capture");
+  const auto after = web.state();
+  check(after.at("sequence") == before.at("sequence") &&
+            after.at("capture_id") == before.at("capture_id"),
+        "active capture changed while verifying downloads");
+}
+void gate(Driver &web, const Path &dir) {
   auto initial = web.state();
   check((initial.at("phase") == "ready" ||
          (initial.at("phase") == "complete" &&
@@ -438,8 +474,10 @@ void gate(Driver &web, const std::string &url, const Path &key,
 int main(int argc, char **argv) {
   try {
     bool full = argc == 6 && std::string(argv[5]) == "--full";
-    check(argc == 5 || full, "usage: encodaurex-browser-gate DRIVER CHROME URL "
-                             "PRIVATE_KEY [--full]");
+    bool saved = argc == 7 && std::string(argv[5]) == "--saved-capture";
+    check(argc == 5 || full || saved,
+          "usage: encodaurex-browser-gate DRIVER CHROME URL "
+          "PRIVATE_KEY [--full | --saved-capture EXPECTED_WAV]");
     umask(0077);
     char pattern[] = "/tmp/ea-webdriver-XXXXXX";
     check(mkdtemp(pattern), "cannot create browser workspace");
@@ -453,7 +491,14 @@ int main(int argc, char **argv) {
     } cleanup{dir};
     fs::create_directory(dir / "downloads");
     Driver driver(fs::canonical(argv[1]), fs::canonical(argv[2]), dir);
-    gate(driver, argv[3], argv[4], dir);
+    sign_in(driver, argv[3], argv[4]);
+    if (saved) {
+      saved_capture(driver, dir, fs::canonical(argv[6]));
+      std::cout << "Browser downloaded the matching WAV and report without "
+                   "replacing the active capture.\n";
+      return 0;
+    }
+    gate(driver, dir);
     if (full) {
       full_gate(driver, dir);
       std::cout

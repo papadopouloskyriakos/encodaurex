@@ -86,12 +86,14 @@ another job. **Listen to an ECDC file** decodes on the bench and plays in the
 browser. An imported file or simulated flip is never reported as tape evidence.
 
 The native CLI supports longer offline trials. `encoder` and `decoder` below
-are trusted private model directories. The workstation export uses Python
-only to prepare the model and compare it with the official implementation.
-No Python, PyTorch or network model download is needed for native music jobs.
+are trusted private model directories. The [native workstation exporter](CPP-PORT.md)
+prepares both from the verified checkpoint. The separate Python implementation
+is an independent reference. No Python, PyTorch or network model download is
+needed for native music jobs on the Cubie.
 
 ```sh
-PYTHONPATH=. "$ea_python" tools/export_native_encoder.py "$ea_weights" "$encoder"
+"$tools/bin/encodaurex-export" encoder "$ea_weights" "$encoder" "$ort_library"
+"$tools/bin/encodaurex-export" decoder "$ea_weights" "$decoder" "$ort_library"
 "$bench" player record input.wav "$run/master" --encoder "$encoder" --model "$decoder" --bandwidth 6
 "$bench" player replay "$run/master/side-b.wav" "$run/master/side-a.wav" "$run/receiver" --model "$decoder"
 cmp "$run/master/clean-codec.wav" "$run/receiver/reconstructed.wav"

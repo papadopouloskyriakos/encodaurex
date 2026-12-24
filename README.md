@@ -18,6 +18,12 @@ you turn the cassette over.
 
 ## Current status
 
+**The C++ bench and foreground player are deployed on the Cubie.** On
+24 December 2026 the native supervisor passed a fresh 30-minute NPU run and
+the live console recovered all 4,097 bytes through the physical stereo cable.
+The capture WAV also survived export and reimport unchanged. See the
+[release evidence](docs/CPP-PORT.md#cubie-release-evidence). No cassette has been tested.
+
 **Digital audio bring-up resumed on 2026-12-23.** The MIC ULTRA+ arrived
 and the owner reported the J3 repair complete. J3 remains unused. The Cubie
 registers the ULTRA V3 for playback and capture. The [corrected machine
