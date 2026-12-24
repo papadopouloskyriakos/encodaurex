@@ -362,6 +362,40 @@ void sign_in(Driver &web, const std::string &url, const Path &key) {
   web.click("#unlock button");
   web.wait("!document.querySelector('#access').open");
 }
+void c60_gate(Driver &web, const Path &dir) {
+  auto previous = web.state();
+  web.click("[data-view=trial]");
+  web.click("#archiveOpen");
+  web.wait("!document.querySelector('#archiveStatus').textContent.includes('"
+           "Loading')");
+  web.click("#takeArchive summary");
+  web.click("#prepareTake");
+  web.wait("document.querySelector('#archiveStatus').textContent.includes('No "
+           "signal sent')");
+  auto stimulus = download(web, dir / "downloads", "#saveStimulus");
+  web.type("#takeUpload", stimulus);
+  web.click("#importTake");
+  web.wait("document.querySelector('#archiveStatus').textContent.includes('"
+           "Clean pass')");
+  auto capture = download(web, dir / "downloads", "#captureFile");
+  check(file_hash(capture) == file_hash(stimulus), "archived WAV changed");
+  auto report =
+      Json::parse(contents(download(web, dir / "downloads", "#reportFile")));
+  check(report.at("exact_bytes") == true &&
+            report.at("source") == "Imported WAV",
+        "incorrect archived evidence");
+  web.click("#recheck");
+  web.wait("document.querySelector('#archiveReport').options.length===2 && "
+           "!document.querySelector('#recheck').disabled");
+  web.click("#prepareTake");
+  web.wait("!document.querySelector('#prepareTake').disabled && "
+           "document.querySelector('#archiveStatus').textContent.includes('No "
+           "signal sent')");
+  web.click("#importTake");
+  web.wait("document.querySelector('#archiveStatus').textContent.includes('"
+           "does not match the selected take')");
+  check(web.state() == previous, "archive gate replaced the operator result");
+}
 void saved_capture(Driver &web, const Path &dir, const Path &expected) {
   const auto before = web.state();
   check((before.at("phase") == "complete" || before.at("phase") == "failed") &&
@@ -475,9 +509,10 @@ int main(int argc, char **argv) {
   try {
     bool full = argc == 6 && std::string(argv[5]) == "--full";
     bool saved = argc == 7 && std::string(argv[5]) == "--saved-capture";
-    check(argc == 5 || full || saved,
+    bool c60 = argc == 6 && std::string(argv[5]) == "--c60";
+    check(argc == 5 || full || saved || c60,
           "usage: encodaurex-browser-gate DRIVER CHROME URL "
-          "PRIVATE_KEY [--full | --saved-capture EXPECTED_WAV]");
+          "PRIVATE_KEY [--full | --c60 | --saved-capture EXPECTED_WAV]");
     umask(0077);
     char pattern[] = "/tmp/ea-webdriver-XXXXXX";
     check(mkdtemp(pattern), "cannot create browser workspace");
@@ -492,6 +527,12 @@ int main(int argc, char **argv) {
     fs::create_directory(dir / "downloads");
     Driver driver(fs::canonical(argv[1]), fs::canonical(argv[2]), dir);
     sign_in(driver, argv[3], argv[4]);
+    if (c60) {
+      c60_gate(driver, dir);
+      std::cout << "C60 browser archive, exact download, reanalysis and wrong "
+                   "take checks passed. No hardware activated.\n";
+      return 0;
+    }
     if (saved) {
       saved_capture(driver, dir, fs::canonical(argv[6]));
       std::cout << "Browser downloaded the matching WAV and report without "

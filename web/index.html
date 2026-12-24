@@ -60,7 +60,8 @@
             />
             <div class="actions">
               <button id="run" class="primary" disabled>Run rehearsal</button
-              ><button class="quiet" id="guideOpen">Setup guide</button>
+              ><button class="quiet" id="guideOpen">Setup guide</button
+              ><button class="quiet" id="archiveOpen">Take archive</button>
             </div>
           </section>
           <section
@@ -271,7 +272,8 @@
                 </div>
               </div>
               <div class="scaleLabel">
-                <span id="meterlabel">NO MEASUREMENT</span><span>dBFS</span>
+                <span id="meterlabel">NO MEASUREMENT</span
+                ><button id="eventLog" class="quiet" hidden>Events</button>
               </div>
               <canvas
                 id="meters"
@@ -336,11 +338,89 @@
         <span class="eyebrow">PHYSICAL HARDWARE</span>
         <h2 id="armTitle">Confirm the signal path</h2>
         <p id="armHint"></p>
+        <fieldset id="manualSteps" hidden>
+          <legend>Manual transport checklist</legend>
+          <ol id="checkSteps"></ol>
+          <label id="sideField"
+            >Cassette side
+            <select id="tapeSide">
+              <option>A</option>
+              <option>B</option>
+            </select></label
+          >
+          <label id="volumeField"
+            >Deck playback volume
+            <input id="deckVolume" maxlength="64" placeholder="e.g. halfway"
+          /></label>
+          <p id="armTake" class="fine"></p>
+        </fieldset>
         <div class="actions">
-          <button value="cancel" autofocus>Cancel</button
+          <button value="cancel" formnovalidate autofocus>Cancel</button
           ><button value="confirm" class="primary">Confirm and start</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="takeArchive" aria-labelledby="archiveTitle">
+      <span class="eyebrow">C60 / EVIDENCE</span>
+      <h2 id="archiveTitle">Take archive</h2>
+      <p class="fine">
+        Saved on the bench, not in this tab. Reanalysis adds a report and keeps
+        the original.
+      </p>
+      <label
+        >Recording
+        <select id="archiveTake"></select
+      ></label>
+      <div class="archiveFields">
+        <label
+          >Replay attempt
+          <select id="archiveAttempt"></select
+        ></label>
+        <label
+          >Compare with
+          <select id="archiveOther"></select
+        ></label>
+        <label
+          >Saved report
+          <select id="archiveReport"></select
+        ></label>
+      </div>
+      <div class="actions">
+        <button id="recheck">Reanalyze</button
+        ><button id="merge">Combine</button
+        ><button id="captureFile">Save WAV</button
+        ><button id="reportFile">Save report</button>
+      </div>
+      <div class="actions">
+        <button id="selectTake">Use for replay</button
+        ><button data-close="takeArchive">Done</button>
+      </div>
+      <details>
+        <summary>File-only rehearsal</summary>
+        <p class="fine">
+          Create a test take or analyze a WAV against the selected recording.
+          Neither action operates the HAT.
+        </p>
+        <div class="actions">
+          <button id="prepareTake">New rehearsal</button
+          ><button id="saveStimulus">Save stimulus</button>
+        </div>
+        <label
+          >Replay WAV
+          <input type="file" id="takeUpload" accept=".wav,audio/wav" /></label
+        ><button id="importTake">Analyze against take</button>
+      </details>
+      <p id="archiveStatus" role="status"></p>
+    </dialog>
+    <dialog id="traceEvents" aria-labelledby="eventsTitle">
+      <span class="eyebrow">STEREO TRACE</span>
+      <h2 id="eventsTitle">Waveform events</h2>
+      <p class="fine">
+        Times are measured from the beginning of the untrimmed WAV. Missing
+        packet spans are estimates between received packets.
+      </p>
+      <ol id="eventRows"></ol>
+      <button data-close="traceEvents">Done</button>
     </dialog>
     <dialog id="guide" aria-labelledby="guideTitle">
       <span class="eyebrow">OPERATOR GUIDE</span>

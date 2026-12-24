@@ -430,6 +430,63 @@ dialog[open] {
 dialog::backdrop {
   background: #081318dd;
 }
+#takeArchive {
+  width: min(760px, calc(100vw - 24px));
+  max-height: 88dvh;
+  overflow: auto;
+}
+#takeArchive[open] {
+  gap: 6px;
+}
+.archiveFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 10px;
+}
+.archiveFields label {
+  min-width: 0;
+}
+#takeArchive details[open] {
+  border-top: 1px solid var(--line);
+  padding: 8px 0;
+}
+#takeArchive details[open] .actions {
+  margin-top: 8px;
+}
+#takeArchive #archiveStatus {
+  min-height: 1.4em;
+}
+#takeArchive label,
+#manualSteps label {
+  display: block;
+  margin-block: 0.35rem;
+}
+#takeArchive select {
+  width: 100%;
+}
+#takeArchive summary {
+  cursor: pointer;
+}
+#eventLog {
+  min-height: 20px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+#eventRows {
+  max-height: 45dvh;
+  overflow: auto;
+}
+#manualSteps input[type="checkbox"] {
+  min-height: 0;
+  width: auto;
+}
+#manualSteps {
+  border: 0;
+  padding: 0;
+}
+#manualSteps ol {
+  padding-inline-start: 1.4rem;
+}
 #access::backdrop {
   background: #0b191ff9;
 }

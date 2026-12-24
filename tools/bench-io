@@ -85,4 +85,4 @@ if [[ $mode = cable ]]; then
     "$binary" io-play trial.wav 20
     wait "$child"; unset child
 elif [[ $mode = record ]]; then "$binary" io-play trial.wav 20
-else "$binary" io-capture capture.wav 25; fi
+else "$binary" io-capture capture.wav markers; fi

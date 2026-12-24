@@ -75,6 +75,10 @@ void run(const Path &native) {
   auto start = [&](std::string mode) {
     auto auth = headers;
     auth.emplace("X-Bench-Arm", mode);
+    auth.emplace("X-C60-Checklist", mode);
+    auth.emplace("X-Tape-Side", "B");
+    auth.emplace("X-Deck-Level", "halfway");
+    auth.emplace("X-Take", state().at("selected_take").get<std::string>());
     auto response = client.Post("/api/run/" + mode, auth, "", "text/plain");
     check(response && response->status == 202, "job not accepted");
   };
@@ -114,10 +118,40 @@ void run(const Path &native) {
   auto response = client.Post("/api/stop", headers, "", "text/plain");
   check(response && response->status == 200, "could not stop");
   auto stopped = finish();
-  check(stopped["phase"] == "stopped" && !stopped.contains("capture_id"),
-        "cancelled capture published");
+  check(stopped["phase"] == "stopped" && stopped.contains("capture_id") &&
+            !stopped.contains("report"),
+        "controlled stop lost evidence or earned a verdict");
   auto expired = client.Get(endpoint, headers);
   check(expired && expired->status == 404, "stale capture exposed");
+  auto listed = client.Get("/api/archive", headers);
+  check(listed && listed->status == 200, "archive not available");
+  auto shelf = ea::Json::parse(listed->body);
+  check(shelf.size() == 1 && shelf[0]["sent"] && shelf[0]["side"] == "B" &&
+            shelf[0]["attempts"].size() == 3,
+        "missing archive entries");
+  for (auto &attempt : shelf[0]["attempts"])
+    check(attempt["saved"] && attempt["reports"].size() == 1 &&
+              attempt["deck_playback_volume"] == "halfway",
+          "incomplete evidence");
+  fs::remove(root / "fault");
+  fs::remove(root / "interrupt");
+  const auto old_take = state().at("selected_take");
+  fs::copy_file(root / "sent.wav", root / "fixture.wav",
+                fs::copy_options::overwrite_existing);
+  start("replay");
+  auto exact = finish();
+  check(exact["phase"] == "complete" &&
+            exact.at("report").at("take_id") == old_take &&
+            exact.at("report").at("exact_bytes") == true,
+        "correct simulated tape rejected");
+  start("record");
+  auto fresh = finish();
+  check(fresh.at("selected_take") != old_take, "record reused a take ID");
+  start("replay");
+  auto stale = finish();
+  check(stale["phase"] == "failed" &&
+            stale.at("report").at("exact_bytes") == false,
+        "old simulated tape passed as new");
 }
 } // namespace
 int main(int argc, char **argv) {
@@ -127,8 +161,11 @@ int main(int argc, char **argv) {
     if (exe.filename() == "bench-io") {
       check(argc == 3, "bad I/O arguments");
       auto root = exe.parent_path().parent_path();
-      if (std::string(argv[1]) == "record")
+      if (std::string(argv[1]) == "record") {
+        fs::copy_file(Path(argv[2]) / "trial.wav", root / "sent.wav",
+                      fs::copy_options::overwrite_existing);
         return 0;
+      }
       fs::copy_file(root / "fixture.wav", Path(argv[2]) / "capture.wav");
       if (fs::exists(root / "interrupt")) {
         store(root / "waiting", "1");

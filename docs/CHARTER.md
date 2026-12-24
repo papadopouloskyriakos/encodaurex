@@ -29,7 +29,7 @@ remain open. Use the validation results to guide those decisions.
 
 ### Live Tape
 
-**Planned and open.** Read cassette audio continuously in real time through
+**File prototype available. Physical playback remains open.** The [paced WAV receiver](NATIVE-BENCH.md#file-only-prototypes) emits audio before EOF. The target is to read cassette audio continuously in real time through
 demodulation, error correction and reordering, EnCodec decoding and audio output
 while the tape runs. Begin playback without waiting for a full recording or file.
 

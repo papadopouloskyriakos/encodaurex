@@ -1,6 +1,8 @@
 #include "bench.hpp"
+#include <chrono>
 #include <map>
 #include <optional>
+#include <thread>
 #include <tuple>
 #include <zlib.h>
 
@@ -188,12 +190,6 @@ struct Reader {
       }
     return result;
   }
-};
-struct Packet {
-  int kind, slot;
-  unsigned group, seq;
-  Bytes stream, body;
-  double start, end;
 };
 struct Scanner {
   const Signal &signal;
@@ -427,16 +423,13 @@ Json scan(const Signal &signal) {
           {"audio_frames", signal.frames},
           {"complete_payload_verified", false}};
 }
-Decoded decode(const Signal &signal, int version, bool recover) {
-  if (version == 1)
-    return v1decode(signal, recover);
+Reception receive(const Signal &signal) {
   Scanner scanner{signal};
   Bytes manifest, hash;
   std::vector<Slot> expected;
   std::vector<std::optional<Packet>> seen;
   size_t total = 0;
   int last = -1;
-  double first = 0;
   bool fec = false;
   while (auto packet = scanner.next()) {
     if (manifest.empty()) {
@@ -450,7 +443,6 @@ Decoded decode(const Signal &signal, int version, bool recover) {
       fec = manifest[40];
       expected = schedule(total, fec);
       seen.resize(expected.size());
-      first = packet->end;
     }
     require(int(packet->seq) > last && packet->seq < expected.size() &&
                 expected[packet->seq] ==
@@ -466,73 +458,238 @@ Decoded decode(const Signal &signal, int version, bool recover) {
     if (kind != 3)
       continue;
     Clock{signal, end, 20, true}.finish(true);
-    unsigned blocks = (total + 1023) / 1024;
-    std::vector<const Packet *> shards(((blocks + 3) / 4) * 5);
-    Json missing = Json::array(), arrivals = Json::array();
-    for (size_t idx = 0; idx < seen.size(); idx++) {
-      if (!seen[idx])
-        missing.push_back(idx);
-      else if (seen[idx]->kind == 1 || seen[idx]->kind == 2)
-        shards[5 * seen[idx]->group + seen[idx]->slot] = &*seen[idx];
-    }
-    Decoded result;
-    int repairs = 0;
-    for (unsigned base = 0; base < blocks; base += 4) {
-      unsigned count = std::min(4u, blocks - base);
-      auto group = shards.data() + 5 * (base / 4);
-      int absent = -1;
-      Bytes parity(1028, 0);
-      double latest = 0;
-      for (unsigned slot = 0; slot < count; slot++) {
-        if (!group[slot]) {
-          require(absent == -1, "unrecoverable v2 group");
-          absent = slot;
-        } else {
-          xor_into(parity, group[slot]->body);
-          latest = std::max(latest, group[slot]->end);
-        }
-      }
-      if (absent >= 0) {
-        require(fec && group[4], "missing parity for lost data");
-        xor_into(parity, group[4]->body);
-        latest = std::max(latest, group[4]->end);
-        repairs++;
-      } else if (group[4])
-        require(group[4]->body == parity, "parity mismatch");
-      for (unsigned slot = 0; slot < count; slot++) {
-        bool reconstructed = int(slot) == absent;
-        const Bytes &block = reconstructed ? parity : group[slot]->body;
-        size_t offset = result.bytes.size(),
-               size = std::min<size_t>(1024, total - offset);
-        require(std::all_of(block.begin() + size, block.begin() + 1024,
-                            [](auto byte) { return byte == 0; }),
-                "nonzero shard padding");
-        Bytes body = slice(block, 0, size), tag;
-        put(tag, base + slot, 4);
-        put(tag, size, 2);
-        append(tag, body);
-        require(crc(tag) == get(block, 1024, 4), "v2 data checksum mismatch");
-        append(result.bytes, body);
-        arrivals.push_back(
-            {{"block", base + slot},
-             {"offset", offset},
-             {"bytes", size},
-             {"seconds", (reconstructed ? latest : group[slot]->end) / rate},
-             {"reconstructed", reconstructed}});
-      }
-    }
-    require(result.bytes.size() == total && digest(result.bytes) == hash,
-            "v2 payload digest mismatch");
-    result.report = {{"payload_bytes", total},
-                     {"audio_frames", signal.frames},
-                     {"repaired_blocks", repairs},
-                     {"missing_packets", missing},
-                     {"rejected_candidates", scanner.rejected},
-                     {"arrivals", arrivals},
-                     {"first_packet_seconds", first / rate},
-                     {"end_record_seconds", end / rate}};
-    return result;
+    return {std::move(seen), std::move(manifest), signal.frames,
+            scanner.rejected};
   }
   throw Error("missing verified v2 end record");
+}
+Bytes verified_block(const Bytes &block, size_t index, size_t total) {
+  require(block.size() == 1028 && index * 1024 < total, "invalid block bounds");
+  size_t size = std::min<size_t>(1024, total - index * 1024);
+  require(std::all_of(block.begin() + size, block.begin() + 1024,
+                      [](auto byte) { return byte == 0; }),
+          "nonzero shard padding");
+  Bytes body = slice(block, 0, size), tag;
+  put(tag, index, 4);
+  put(tag, size, 2);
+  append(tag, body);
+  require(crc(tag) == get(block, 1024, 4), "v2 data checksum mismatch");
+  return body;
+}
+Decoded assemble(const Reception &rx) {
+  const auto &seen = rx.seen;
+  size_t total = get(rx.manifest, 0, 8);
+  auto hash = slice(rx.manifest, 8, 40);
+  bool fec = rx.manifest[40];
+  double first = (seen.front() ? seen.front() : seen.at(1))->end,
+         end = seen.back()->end;
+  unsigned blocks = (total + 1023) / 1024;
+  std::vector<const Packet *> shards(((blocks + 3) / 4) * 5);
+  Json missing = Json::array(), arrivals = Json::array();
+  for (size_t idx = 0; idx < seen.size(); idx++) {
+    if (!seen[idx])
+      missing.push_back(idx);
+    else if (seen[idx]->kind == 1 || seen[idx]->kind == 2)
+      shards[5 * seen[idx]->group + seen[idx]->slot] = &*seen[idx];
+  }
+  Decoded result;
+  int repairs = 0;
+  for (unsigned base = 0; base < blocks; base += 4) {
+    unsigned count = std::min(4u, blocks - base);
+    auto group = shards.data() + 5 * (base / 4);
+    int absent = -1;
+    Bytes parity(1028, 0);
+    double latest = 0;
+    for (unsigned slot = 0; slot < count; slot++) {
+      if (!group[slot]) {
+        require(absent == -1, "unrecoverable v2 group");
+        absent = slot;
+      } else {
+        xor_into(parity, group[slot]->body);
+        latest = std::max(latest, group[slot]->end);
+      }
+    }
+    if (absent >= 0) {
+      require(fec && group[4], "missing parity for lost data");
+      xor_into(parity, group[4]->body);
+      latest = std::max(latest, group[4]->end);
+      repairs++;
+    } else if (group[4])
+      require(group[4]->body == parity, "parity mismatch");
+    for (unsigned slot = 0; slot < count; slot++) {
+      bool reconstructed = int(slot) == absent;
+      const Bytes &block = reconstructed ? parity : group[slot]->body;
+      size_t offset = result.bytes.size(),
+             size = std::min<size_t>(1024, total - offset);
+      append(result.bytes, verified_block(block, base + slot, total));
+      arrivals.push_back(
+          {{"block", base + slot},
+           {"offset", offset},
+           {"bytes", size},
+           {"seconds", (reconstructed ? latest : group[slot]->end) / rate},
+           {"reconstructed", reconstructed}});
+    }
+  }
+  require(result.bytes.size() == total && digest(result.bytes) == hash,
+          "v2 payload digest mismatch");
+  result.report = {{"payload_bytes", total},
+                   {"audio_frames", rx.frames},
+                   {"repaired_blocks", repairs},
+                   {"missing_packets", missing},
+                   {"rejected_candidates", rx.rejected},
+                   {"arrivals", arrivals},
+                   {"first_packet_seconds", first / rate},
+                   {"end_record_seconds", end / rate}};
+  return result;
+}
+Decoded decode(const Signal &signal, int version, bool recover) {
+  return version == 1 ? v1decode(signal, recover) : assemble(receive(signal));
+}
+Json stream_transport(const std::function<void(const Bytes &)> &render) {
+  Json report = {{"final_integrity", false}, {"source", "Tape-paced WAV"}};
+  try {
+    std::array<uint8_t, 44> header;
+    require(fread(header.data(), 1, header.size(), stdin) == header.size(),
+            "short live WAV header");
+    auto field = [&](size_t offset, size_t count) {
+      uint64_t value = 0;
+      for (size_t idx = 0; idx < count; idx++)
+        value |= uint64_t(header[offset + idx]) << (8 * idx);
+      return value;
+    };
+    size_t size = field(40, 4);
+    require(
+        !memcmp(header.data(), "RIFF", 4) &&
+            !memcmp(header.data() + 8, "WAVEfmt ", 8) &&
+            !memcmp(header.data() + 36, "data", 4) &&
+            field(4, 4) == 36 + size && field(16, 4) == 16 &&
+            field(20, 2) == 1 && field(22, 2) == 2 && field(24, 4) == rate &&
+            field(28, 4) == 4 * rate && field(32, 2) == 4 &&
+            field(34, 2) == 16 && size % 4 == 0 && size > 0 &&
+            size <= 4 * rate * 120,
+        "expected a canonical 48 kHz stereo PCM16 carrier up to 120 seconds");
+    Reception rx;
+    std::vector<Slot> slots;
+    std::vector<Bytes> blocks;
+    std::vector<Bytes> parity_inputs;
+    report["live_repairs"] = Json::array();
+    Bytes prefix;
+    size_t total = 0, contiguous = 0, frames = 0, quiet = 0, origin = 0;
+    int last = -1;
+    bool ended = false;
+    std::vector<std::array<int16_t, 2>> burst;
+    auto flush = [&] {
+      if (burst.empty())
+        return;
+      Signal signal{burst.size(), [&](size_t idx) -> Pair {
+                      return {double(burst[idx][0]), double(burst[idx][1])};
+                    }};
+      auto packet = Scanner{signal}.next();
+      if (packet) {
+        if (rx.manifest.empty()) {
+          require(packet->kind == 0 && packet->seq <= 1,
+                  "missing live start manifest");
+          rx.manifest = packet->body;
+          total = get(rx.manifest, 0, 8);
+          require(total > 0 && total <= limit && rx.manifest[40] <= 1,
+                  "invalid live manifest");
+          slots = schedule(total, rx.manifest[40]);
+          rx.seen.resize(slots.size());
+          blocks.resize((total + 1023) / 1024);
+          parity_inputs.resize(blocks.size());
+        }
+        require(int(packet->seq) > last && packet->seq < slots.size() &&
+                    slots[packet->seq] ==
+                        Slot(packet->kind, packet->group, packet->slot) &&
+                    packet->stream == slice(rx.manifest, 8, 16),
+                "live packet schedule or identity changed");
+        if (packet->kind == 0 || packet->kind == 3)
+          require(packet->body == rx.manifest, "live manifest disagreement");
+        if (packet->kind == 3) {
+          Clock{signal, packet->end, 20, true}.finish(true);
+          ended = true;
+        }
+        if (packet->kind == 1) {
+          size_t index = packet->group * 4 + packet->slot;
+          blocks[index] = verified_block(packet->body, index, total);
+          parity_inputs[index] = packet->body;
+        } else if (packet->kind == 2) {
+          auto parity = packet->body;
+          size_t begin = packet->group * 4, missing = 0, absent = 0;
+          for (size_t index = begin; index < std::min(blocks.size(), begin + 4);
+               index++) {
+            if (parity_inputs[index].empty()) {
+              missing++;
+              absent = index;
+            } else
+              xor_into(parity, parity_inputs[index]);
+          }
+          if (missing == 1) {
+            blocks[absent] = verified_block(parity, absent, total);
+            report["live_repairs"].push_back(
+                {{"block", absent}, {"tape_seconds", double(frames) / rate}});
+          }
+        }
+        last = packet->seq;
+        packet->start += origin;
+        packet->end += origin;
+        rx.seen[last] = std::move(packet);
+        size_t before = prefix.size();
+        while (contiguous < blocks.size() && !blocks[contiguous].empty()) {
+          append(prefix, blocks[contiguous++]);
+        }
+        if (before != prefix.size())
+          render(prefix);
+      } else
+        ++rx.rejected;
+      burst.clear();
+    };
+    using ClockType = std::chrono::steady_clock;
+    auto start = ClockType::now();
+    std::array<std::array<int16_t, 2>, 480> block;
+    while (frames < size / 4) {
+      size_t count = std::min(block.size(), size / 4 - frames);
+      require(fread(block.data(), 4, count, stdin) == count,
+              "truncated live WAV");
+      std::this_thread::sleep_until(
+          start +
+          std::chrono::microseconds((frames + count) * 1000000ULL / rate));
+      for (size_t idx = 0; idx < count; idx++, frames++) {
+        auto sample = block[idx];
+        bool silent = std::max(abs(int(sample[0])), abs(int(sample[1]))) <= 512;
+        if (ended) {
+          require(silent && double(frames) <= rx.seen.back()->end + 12000,
+                  "unexpected audio after live end");
+          continue;
+        }
+        if (burst.empty() && silent) {
+          ++quiet;
+          continue;
+        }
+        if (burst.empty()) {
+          size_t pre = std::min<size_t>(quiet, 576);
+          origin = frames - pre;
+          burst.resize(pre);
+        }
+        burst.push_back(sample);
+        quiet = silent ? quiet + 1 : 0;
+        require(burst.size() <= rate * 2, "live burst exceeds bounded window");
+        if (quiet >= 240)
+          flush();
+      }
+    }
+    flush();
+    require(fgetc(stdin) == EOF && !ferror(stdin),
+            "unexpected live WAV trailer");
+    require(ended, "missing verified live end");
+    rx.frames = frames;
+    auto final = assemble(rx);
+    require(prefix == final.bytes, "live prefix differs from final recovery");
+    report.update(final.report);
+    report["final_integrity"] = true;
+  } catch (const std::exception &error) {
+    report["reason"] = error.what();
+  }
+  return report;
 }
 } // namespace ea

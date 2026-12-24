@@ -196,7 +196,7 @@ inline int mixer_job(const Bench &board, const std::string &mode,
       finish(child);
     } else {
       Child input({board.binary, "io-capture", "capture.wav",
-                   mode == "replay" ? "25" : "16"});
+                   mode == "replay" ? "markers" : "16"});
       if (mode == "cable") {
         auto limit = Clock::now() + 1500ms;
         for (;;) {

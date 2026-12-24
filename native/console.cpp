@@ -1,4 +1,6 @@
+#include "archive.hpp"
 #include "bench.hpp"
+#include "replay_window.hpp"
 #include <atomic>
 #include <fcntl.h>
 #include <fstream>
@@ -113,6 +115,9 @@ class Jobs {
   bool stopping = false, running = false, recorded = false;
   unsigned sequence = 0;
   Path root, stimulus;
+  Archive archive;
+  std::string selected;
+  Path replay_dir;
   std::shared_ptr<Temp> last_music;
   std::shared_ptr<const Capture> last_capture;
   Json state;
@@ -158,12 +163,12 @@ class Jobs {
   }
 
 public:
-  Jobs(Path prefix, Path wav, bool hardware)
+  Jobs(Path prefix, Path wav, bool hardware, Path shelf)
       : root(std::move(prefix)), stimulus(std::move(wav)),
-        state({{"phase", "ready"},
-               {"source", "none"},
-               {"sequence", 0},
-               {"hardware", hardware}}) {
+        archive(std::move(shelf)), state({{"phase", "ready"},
+                                          {"source", "none"},
+                                          {"sequence", 0},
+                                          {"hardware", hardware}}) {
 #ifdef EA_ORT
     state["music_available"] =
         std::filesystem::is_regular_file(root /
@@ -180,7 +185,77 @@ public:
     std::lock_guard lock(mutex);
     auto result = state;
     result["replay_available"] = recorded;
+    result["selected_take"] = selected;
+    result["listening"] = running && !stopping && !replay_dir.empty() &&
+                          std::filesystem::exists(replay_dir / "capture.ready");
     return result;
+  }
+  Json catalog() {
+    std::lock_guard lock(mutex);
+    return archive.list();
+  }
+  Json archived(const std::string &action, const std::string &id,
+                const std::string &pass, const std::string &other,
+                const std::string &body) {
+    std::lock_guard lock(mutex);
+    require(!running, "another job is running");
+    if (action == "prepare")
+      return read_json(archive.create(body, "Rehearsal") / "take.json");
+    auto take = archive.take(id);
+    if (action == "select") {
+      require(std::filesystem::exists(take / "sent.json"),
+              "no signal was sent for this take");
+      selected = id;
+      recorded = true;
+      return {{"selected", id}};
+    }
+    auto expected = archive.expected(id);
+    Path dir;
+    if (action == "import") {
+      require(body.size() >= 44 && body.size() <= max_upload,
+              "choose a captured WAV");
+      dir = archive.begin(id, "Imported WAV", "not measured", body.size());
+      Output out(dir / "capture.wav");
+      out.write(body.data(), body.size());
+      out.commit();
+    } else {
+      dir = archive.attempt(id, pass);
+      archive.room(1ULL << 20);
+    }
+    Json result;
+    try {
+      Wave wav(dir / "capture.wav");
+      if (action == "combine") {
+        require(pass != other, "select two different attempts");
+        Wave second(archive.attempt(id, other) / "capture.wav");
+        Bytes recovered;
+        result = combine(wav.signal, second.signal, expected, &recovered);
+        if (!recovered.empty()) {
+          auto name = "recovered-" + new_id() + ".bin";
+          Output out(dir / name);
+          out.write(recovered.data(), recovered.size());
+          out.commit();
+          result["recovered_file"] = name;
+        }
+        result["attempts"] = {pass, other};
+      } else
+        result = analyze(wav.signal, expected);
+    } catch (const Error &error) {
+      result = {{"verdict", "fail"},
+                {"reason", error.what()},
+                {"exact_bytes", false}};
+    }
+    result["source"] = action == "combine"
+                           ? Json("Combined replays")
+                           : read_json(dir / "attempt.json").at("source");
+    result["take_id"] = id;
+    result["attempt"] = dir.filename().string();
+    archive.report(dir, result);
+    return result;
+  }
+  Path archived_file(const std::string &id, const std::string &pass,
+                     const std::string &name) {
+    return (pass.empty() ? archive.take(id) : archive.attempt(id, pass)) / name;
   }
   std::shared_ptr<const Capture> capture(const std::string &id) {
     std::lock_guard lock(mutex);
@@ -207,7 +282,8 @@ public:
     return {};
   }
   bool start(std::string mode, std::string upload, std::string second = {},
-             std::string bandwidth = "6") {
+             std::string bandwidth = "6", std::string side = {},
+             std::string volume = {}, std::string take_id = {}) {
     std::lock_guard lock(mutex);
     if (running)
       return false;
@@ -222,8 +298,21 @@ public:
     bool hardware = mode == "record" || mode == "cable" || mode == "replay";
     if (hardware)
       require(state["hardware"] == true, "ULTRA V3 is not available");
-    if (mode == "record")
+    Path trial, attempt;
+    if (mode == "record") {
+      trial = archive.create(side, "Manual C60");
+      take_id = trial.filename().string();
       recorded = false;
+      selected = take_id;
+    } else if (mode == "replay") {
+      require(take_id == selected && archive_id(take_id),
+              "select the recorded take before replay");
+      trial = archive.take(take_id);
+      archive.expected(take_id);
+      attempt = archive.begin(take_id, "Tape · operator selected", volume,
+                              16ULL << 20);
+    }
+    replay_dir = attempt;
     running = true;
     stopping = false;
     state.erase("detail");
@@ -242,14 +331,14 @@ public:
     state["sequence"] = ++sequence;
     thread = std::thread([this, mode, upload = std::move(upload),
                           second = std::move(second), bandwidth, hardware,
-                          music]() {
+                          music, trial, attempt, take_id]() {
       Json result;
       std::shared_ptr<Temp> music_output;
       std::vector<std::string> files;
       std::string detail, phase = "complete";
       std::optional<Temp> temp;
       try {
-        auto dir = temp.emplace().path;
+        auto dir = attempt.empty() ? temp.emplace().path : attempt;
         auto input = dir / "capture.wav", log = dir / "io.log";
         if (music) {
           auto save = [&](const Path &path, const std::string &body) {
@@ -303,7 +392,10 @@ public:
         } else if (mode == "simulate")
           input = stimulus;
         else if (hardware) {
-          std::filesystem::copy_file(stimulus, dir / "trial.wav");
+          if (mode != "replay")
+            std::filesystem::copy_file(trial.empty() ? stimulus
+                                                     : trial / "stimulus.wav",
+                                       dir / "trial.wav");
           int code = execute(
               {(root / "libexec/bench-io").string(), mode, dir.string()}, log);
           if (code) {
@@ -313,25 +405,38 @@ public:
         }
         if (!music && mode != "record") {
           auto report = dir / "report.json";
-          int code =
-              execute({(root / "bin/encodaurex").string(), "trial", "analyze",
-                       input.string(), "--report", report.string()},
-                      log);
+          std::vector<std::string> args = {(root / "bin/encodaurex").string(),
+                                           "trial",
+                                           "analyze",
+                                           input.string(),
+                                           "--report",
+                                           report.string()};
+          if (!trial.empty())
+            args.insert(args.end(),
+                        {"--expected", (trial / "expected.bin").string()});
+          int code = execute(args, log);
           require(code < 2 && std::filesystem::exists(report),
                   "invalid or unsupported capture");
           result = Json::parse(text(report, 1024 * 1024));
           if (code)
             phase = "failed";
-        } else if (!music)
+        } else if (!music) {
+          save_json(trial / "sent.json",
+                    {{"signal_sent", true}, {"time", timestamp()}});
           phase = "recorded";
+        }
       } catch (const std::exception &error) {
         detail = error.what();
         phase = "failed";
       }
       std::shared_ptr<const Capture> capture;
-      if (temp && (mode == "import" || mode == "cable" || mode == "replay")) {
+      if ((!attempt.empty() || temp) &&
+          (mode == "import" || mode == "cable" || mode == "replay")) {
         try {
-          capture = Capture::retain(temp->path / "capture.wav");
+          if (!attempt.empty())
+            salvage_replay(attempt);
+          capture = Capture::retain((attempt.empty() ? temp->path : attempt) /
+                                    "capture.wav");
         } catch (const std::exception &) {
           if (detail.empty())
             detail = "Capture WAV is unavailable.";
@@ -340,7 +445,7 @@ public:
       std::lock_guard done(mutex);
       if (stopping)
         phase = "stopped";
-      else if (capture) {
+      if (capture && (!stopping || !attempt.empty())) {
         last_capture = std::move(capture);
         state["capture_id"] = last_capture->id;
       }
@@ -350,6 +455,29 @@ public:
       }
       if (mode == "record" && phase == "recorded")
         recorded = true;
+      if (!attempt.empty()) {
+        if (!result.is_null()) {
+          result["take_id"] = take_id;
+          result["attempt"] = attempt.filename().string();
+        }
+        auto evidence = result.is_null() || stopping
+                            ? Json{{"verdict", "not_verified"},
+                                   {"reason", detail},
+                                   {"exact_bytes", false}}
+                            : result;
+        evidence["phase"] = phase;
+        evidence["source"] = state["source"];
+        evidence["take_id"] = take_id;
+        evidence["attempt"] = attempt.filename().string();
+        if (stopping)
+          result = nullptr;
+        try {
+          archive.report(attempt, evidence);
+        } catch (const std::exception &error) {
+          phase = "failed";
+          detail = error.what();
+        }
+      }
       if (!result.is_null()) {
         result["source"] = state["source"];
         state["report"] = result;
@@ -378,7 +506,8 @@ int serve_console(const Path &prefix, bool hardware, const Path &token_file,
   auto assets = prefix / "share/encodaurex";
   require(std::filesystem::is_regular_file(assets / "index.html"),
           "install the console assets first");
-  Jobs jobs(prefix, wav, hardware);
+  Jobs jobs(prefix, wav, hardware,
+            std::filesystem::absolute(token_file).parent_path() / "takes");
   httplib::Server server;
   server.new_task_queue = []() { return new httplib::ThreadPool(3); };
   server.set_payload_max_length(max_upload);
@@ -424,6 +553,37 @@ int serve_console(const Path &prefix, bool hardware, const Path &token_file,
   }
   server.Get("/api/state",
              [&](const auto &, auto &res) { json_reply(res, jobs.get()); });
+  server.Get("/api/archive",
+             [&](const auto &, auto &res) { json_reply(res, jobs.catalog()); });
+  server.Post(
+      R"(/api/archive/(prepare|select|import|reanalyze|combine))",
+      [&](const auto &req, auto &res) {
+        try {
+          json_reply(
+              res, jobs.archived(req.matches[1], req.get_header_value("X-Take"),
+                                 req.get_header_value("X-Attempt"),
+                                 req.get_header_value("X-Other"), req.body));
+        } catch (const std::exception &error) {
+          json_reply(res, {{"error", error.what()}}, 400);
+        }
+      });
+  server.Get(
+      R"(/api/archive/([0-9a-f]{32})/(?:(?:([0-9a-f]{32})/(capture\.wav|report-[0-9a-f]{32}\.json|recovered-[0-9a-f]{32}\.bin))|(stimulus\.wav|expected\.bin)))",
+      [&](const auto &req, auto &res) {
+        try {
+          std::string name =
+              req.matches[2].matched ? req.matches[3] : req.matches[4];
+          auto path = jobs.archived_file(req.matches[1], req.matches[2], name);
+          require(std::filesystem::is_regular_file(path), "file not found");
+          res.set_content(text(path, max_upload),
+                          name.ends_with(".wav") ? "audio/wav"
+                          : name.ends_with(".json")
+                              ? "application/json"
+                              : "application/octet-stream");
+        } catch (const std::exception &error) {
+          json_reply(res, {{"error", error.what()}}, 404);
+        }
+      });
   server.Get("/api/stimulus", [&](const auto &, auto &res) {
     res.set_content(text(wav, 4 * 1024 * 1024), "audio/wav");
   });
@@ -500,7 +660,13 @@ int serve_console(const Path &prefix, bool hardware, const Path &token_file,
           if (mode == "record" || mode == "replay" || mode == "cable")
             require(req.get_header_value("X-Bench-Arm") == mode,
                     "hardware action was not armed");
-          bool started = jobs.start(mode, req.body);
+          if (mode == "record" || mode == "replay")
+            require(req.get_header_value("X-C60-Checklist") == mode,
+                    "confirm the manual C60 checklist");
+          bool started = jobs.start(mode, req.body, {}, {},
+                                    req.get_header_value("X-Tape-Side"),
+                                    req.get_header_value("X-Deck-Level"),
+                                    req.get_header_value("X-Take"));
           json_reply(res,
                      started ? jobs.get()
                              : Json{{"error", "another job is running"}},

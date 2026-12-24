@@ -84,13 +84,34 @@ Decoded decode(const Signal &signal, int version, bool recover = true);
 Json scan(const Signal &signal);
 void calibration(Writer &writer);
 Bytes fixture();
-void prepare(Writer &writer);
-Json analyze(const Signal &signal);
+struct Packet {
+  int kind, slot;
+  unsigned group, seq;
+  Bytes stream, body;
+  double start, end;
+};
+using Packets = std::vector<std::optional<Packet>>;
+struct Reception {
+  Packets seen;
+  Bytes manifest;
+  size_t frames = 0;
+  int rejected = 0;
+};
+Reception receive(const Signal &signal);
+Decoded assemble(const Reception &rx);
+Json stream_transport(const std::function<void(const Bytes &)> &render);
+Bytes verified_block(const Bytes &block, size_t index, size_t total);
+void prepare(Writer &writer, const Bytes &payload = fixture());
+Json analyze(const Signal &signal, const Bytes &expected = fixture(),
+             Reception *save = nullptr);
+Json combine(const Signal &first, const Signal &second, const Bytes &expected,
+             Bytes *output = nullptr);
 Json effects(const std::vector<std::string> &args);
 Json music_command(const std::vector<std::string> &args);
 Json virtual_player(const std::vector<std::string> &args);
 int guarded_music(const std::vector<std::string> &args,
                   const std::function<int()> &work);
-void audio_io(bool playback, const Path &path, unsigned seconds);
+void audio_io(bool playback, const Path &path, unsigned seconds,
+              bool replay = false);
 int console(const Path &token_file, int port);
 } // namespace ea

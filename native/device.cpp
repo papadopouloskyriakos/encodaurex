@@ -1,23 +1,57 @@
 #include "bench.hpp"
+#include "replay_window.hpp"
 #include <alsa/asoundlib.h>
 #include <chrono>
+#include <fcntl.h>
 #include <iostream>
 #include <thread>
+#include <unistd.h>
 
 namespace ea {
 using Steady = std::chrono::steady_clock;
-void audio_io(bool playback, const Path &path, unsigned seconds) {
-  require(seconds > 0 && seconds <= 30,
+void salvage_replay(const Path &dir) {
+  auto raw = dir / "replay.pcm", wav = dir / "capture.wav";
+  if (!std::filesystem::exists(raw))
+    return;
+  if (!std::filesystem::exists(wav)) {
+    auto bytes = load(raw, rate * 32 * 4);
+    require(bytes.size() >= 4, "no replay samples");
+    Output out(wav);
+    Writer writer(out);
+    std::array<int16_t, 960> chunk;
+    for (size_t idx = 0; idx + 4 <= bytes.size();) {
+      size_t count = std::min(sizeof(chunk), (bytes.size() - idx) / 4 * 4);
+      memcpy(chunk.data(), bytes.data() + idx, count);
+      writer.pcm(chunk.data(), count / 4);
+      idx += count;
+    }
+    writer.finish();
+  }
+  std::filesystem::remove(raw);
+}
+void audio_io(bool playback, const Path &path, unsigned seconds, bool replay) {
+  require(seconds > 0 &&
+              (replay ? (!playback && seconds == 32) : seconds <= 30),
           "hardware duration must be 1 to 30 seconds");
   std::unique_ptr<Wave> wave;
   std::unique_ptr<Output> sink;
   std::unique_ptr<Writer> writer;
+  std::unique_ptr<FILE, decltype(&fclose)> spool(nullptr, fclose);
+  ReplayWindow window;
   size_t total = seconds * rate;
   if (playback) {
     wave = std::make_unique<Wave>(path);
     require(wave->signal.frames > 0 && wave->signal.frames <= total,
             "playback exceeds hardware time limit");
     total = wave->signal.frames;
+  } else if (replay) {
+    require(path.filename() == "capture.wav", "unexpected replay filename");
+    int fd = open((path.parent_path() / "replay.pcm").c_str(),
+                  O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    require(fd >= 0, "cannot create replay spool");
+    spool.reset(fdopen(fd, "wb"));
+    require(bool(spool), "cannot spool capture");
+    setvbuf(spool.get(), nullptr, _IONBF, 0);
   } else {
     sink = std::make_unique<Output>(path);
     writer = std::make_unique<Writer>(*sink);
@@ -37,6 +71,10 @@ void audio_io(bool playback, const Path &path, unsigned seconds) {
                            SND_PCM_ACCESS_RW_INTERLEAVED, 2, rate, 0, 100000));
   if (!playback)
     check(snd_pcm_start(raw));
+  if (replay) {
+    Output ready(path.parent_path() / "capture.ready");
+    ready.commit();
+  }
   std::array<int32_t, 960> samples;
   std::array<int16_t, 960> reduced;
   size_t done = 0;
@@ -65,7 +103,14 @@ void audio_io(bool playback, const Path &path, unsigned seconds) {
       for (long idx = 0; idx < transferred * 2; idx++)
         reduced[idx] =
             std::clamp<long>(lrint(samples[idx] / 65536.), -32768, 32767);
-      writer->pcm(reduced.data(), transferred);
+      if (replay) {
+        require(fwrite(reduced.data(), 4, transferred, spool.get()) ==
+                    size_t(transferred),
+                "replay spool failed");
+        if (window.feed(reduced.data(), transferred))
+          total = done + transferred;
+      } else
+        writer->pcm(reduced.data(), transferred);
     }
     done += transferred;
   }
@@ -90,7 +135,12 @@ void audio_io(bool playback, const Path &path, unsigned seconds) {
     }
   } else {
     check(snd_pcm_drop(raw));
-    writer->finish();
+    if (replay) {
+      spool.reset();
+      salvage_replay(path.parent_path());
+      require(window.complete(), "start or end marker timed out");
+    } else
+      writer->finish();
   }
   std::cout << Json({{"hardware_frames", done},
                      {"direction", playback ? "playback" : "capture"},

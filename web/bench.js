@@ -8,6 +8,7 @@ let key = sessionStorage.getItem("ea-owner") || "",
   lastSequence = -1,
   lastRecording = -1,
   pendingAction = "",
+  pendingTake = "",
   polling = false,
   stateEpoch = 0,
   online = false,
@@ -37,7 +38,7 @@ const copy = {
   ],
   replay: [
     "Rewind, then play",
-    "Stop and rewind the cassette. Connect the deck headphone output to HAT line-in. Start capture, then press Play on the deck.",
+    "Stop → Rewind → Stop. Disconnect AUX in. Connect the deck headphone output to HAT line-in. Start capture, then press Play on the deck.",
     "Capture replay",
   ],
 };
@@ -96,6 +97,8 @@ async function api(path, options = {}) {
   return response;
 }
 function meter() {
+  el("eventLog").hidden =
+    display !== "trace" || !inspectorReport()?.events?.length;
   const canvas = el("meters"),
     rect = canvas.getBoundingClientRect(),
     scale = devicePixelRatio || 1;
@@ -135,6 +138,23 @@ function meter() {
         else ctx.moveTo(x, y);
       });
       ctx.stroke();
+      for (const event of report?.events || []) {
+        const onRight = event.label.startsWith("Right"),
+          onLeft = event.label.startsWith("Left");
+        if ((onRight && !side) || (onLeft && side)) continue;
+        const unit = (right - left) / report.duration_seconds;
+        ctx.fillStyle = /tone/i.test(event.label)
+          ? "#82d1c0"
+          : event.estimated
+          ? "#ffb24c"
+          : "#fa7767";
+        ctx.fillRect(
+          left + event.start * unit,
+          bottom - 4,
+          Math.max(2, (event.end - event.start) * unit),
+          4
+        );
+      }
     }
     setText(
       "meterlabel",
@@ -249,11 +269,19 @@ function render() {
     state.detail ||
       {
         ready: "Ready for a trial.",
-        running: "Job running on the bench.",
-        recorded: "Signal sent. Stop and rewind the deck.",
+        running:
+          state.operation === "replay"
+            ? state.listening
+              ? "Capture armed. Press Play on the deck now."
+              : "Opening line-in. Keep the deck stopped."
+            : "Job running on the bench.",
+        recorded: "Signal sent, not verified. Stop → Rewind → Stop.",
         stopping: "Stopping and restoring the bench…",
         stopped: "Job stopped.",
-        complete: "Job complete.",
+        complete:
+          state.operation === "replay" && report?.exact_bytes
+            ? "Capture saved. This tape replay matches the selected take."
+            : "Job complete.",
         failed: report?.reason || "Trial did not pass.",
       }[state.phase] ||
       "Connect to the owner console."
@@ -275,7 +303,14 @@ function render() {
   setText(
     "summary",
     report
-      ? report.reason ||
+      ? (report.reason &&
+          [
+            report.reason,
+            ...(report.events || [])
+              .filter((event) => /dropout|clipping|routing/i.test(event.label))
+              .slice(0, 2)
+              .map((event) => `${event.label} at ${event.start.toFixed(2)} s`),
+          ].join(" · ")) ||
           (report.exact_bytes
             ? "Every payload byte matches the reference."
             : "Data was not verified.")
@@ -379,6 +414,14 @@ async function job(action) {
     if (upload && upload.size > 47 * 1024 * 1024)
       throw Error("Choose a capture no longer than 120 seconds.");
     let options = { method: "POST", headers: { "X-Bench-Arm": action } };
+    if (action === "record" || action === "replay") {
+      options.headers["X-C60-Checklist"] = action;
+      options.headers["X-Tape-Side"] = el("tapeSide").value;
+      options.headers["X-Take"] = pendingTake;
+      options.headers["X-Deck-Level"] = encodeURIComponent(
+        el("deckVolume").value.trim()
+      ).slice(0, 64);
+    }
     if (upload) options.body = upload;
     receiveState(await (await api("run/" + action, options)).json());
   } catch (error) {
@@ -394,8 +437,35 @@ el("run").onclick = () => {
   let action = el("mode").value;
   if (["cable", "record", "replay"].includes(action)) {
     pendingAction = action;
+    pendingTake = state.selected_take || "";
     setText("armTitle", copy[action][0]);
     setText("armHint", copy[action][1]);
+    const manual = action !== "cable",
+      record = action === "record";
+    el("manualSteps").hidden = el("manualSteps").disabled = !manual;
+    el("checkSteps").replaceChildren(
+      ...(manual ? setup[action].slice(2) : []).map((step) => {
+        const item = document.createElement("li"),
+          label = document.createElement("label"),
+          check = document.createElement("input");
+        check.type = "checkbox";
+        check.required = true;
+        label.append(check, " " + step);
+        item.append(label);
+        return item;
+      })
+    );
+    el("sideField").hidden = !record;
+    el("volumeField").hidden = record;
+    el("deckVolume").required = manual && !record;
+    setText(
+      "armTake",
+      record
+        ? "HAT output is fixed at mixer step 103. Sending does not verify the tape."
+        : `Take ${
+            state.selected_take || "—"
+          }. Press Play only after capture is armed.`
+    );
     el("arm").returnValue = "";
     el("arm").showModal();
   } else job(action);
@@ -646,16 +716,16 @@ const setup = {
   record: [
     "HAT headphone out",
     "Deck AUX in",
-    "Load a blank C60 and wind beyond the clear leader.",
+    "Surround off. Blank recordable C60 loaded and clear leader passed.",
     "Connect HAT headphone out to deck AUX in. Leave input monitoring off.",
     "Press Record on the deck before sending the signal. Stop the deck afterward.",
   ],
   replay: [
     "Deck headphone out",
     "HAT line-in",
-    "Stop and rewind to before the tones.",
-    "Connect deck headphone out to HAT line-in. Do not monitor line-in back to the output.",
-    "Start the 25-second capture, then press Play on the deck. Stop the deck afterward.",
+    "Stop → Rewind to before the tones → Stop.",
+    "Recording cable disconnected. Deck headphone out connected to HAT line-in. Surround off.",
+    "Deck stopped. Wait for ‘Capture armed’, then press Play within 20 seconds. Stop the deck afterward.",
   ],
 };
 el("guideOpen").onclick = () => {
@@ -674,10 +744,170 @@ document.querySelectorAll("[data-close]").forEach((button) => {
   button.onclick = () => el(button.dataset.close).close();
 });
 
+let catalog = [],
+  archiveBusy = false;
+const pickTake = () =>
+  catalog.find((take) => take.take_id === el("archiveTake").value);
+function pickOptions(id, options, fallback) {
+  const select = el(id),
+    before = select.value;
+  select.replaceChildren(
+    ...options.map(([value, label]) => new Option(label, value))
+  );
+  if (!options.length) select.append(new Option(fallback, ""));
+  else if (options.some(([value]) => value === before)) select.value = before;
+}
+function drawArchive() {
+  const take = pickTake(),
+    attempts = take?.attempts || [];
+  const options = attempts.map((pass) => [
+    pass.attempt,
+    `${pass.source} · ${pass.attempt.slice(0, 8)} · ${
+      pass.saved ? "WAV saved" : "No WAV"
+    }`,
+  ]);
+  pickOptions("archiveAttempt", options, "No attempts yet");
+  const attempt = attempts.find(
+    (pass) => pass.attempt === el("archiveAttempt").value
+  );
+  document.querySelector(".archiveFields").hidden = !attempts.length;
+  el("archiveOther").parentElement.hidden = attempts.length < 2;
+  pickOptions(
+    "archiveOther",
+    options.filter(([id]) => id !== attempt?.attempt),
+    "No second attempt"
+  );
+  pickOptions(
+    "archiveReport",
+    (attempt?.reports || []).map((file, index) => [
+      file,
+      `Version ${attempt.reports.length - index}${
+        index === 0 ? " · latest" : ""
+      }`,
+    ]),
+    "No report yet"
+  );
+  for (const [id, allowed] of Object.entries({
+    selectTake: take?.sent,
+    saveStimulus: take,
+    prepareTake: true,
+    captureFile: attempt?.saved,
+    recheck: attempt?.saved,
+    merge: attempt?.saved && el("archiveOther").value,
+    reportFile: el("archiveReport").value,
+    importTake: take && el("takeUpload").files.length,
+  }))
+    el(id).disabled = archiveBusy || !allowed;
+}
+async function loadArchive(selected) {
+  catalog = await (await api("archive")).json();
+  pickOptions(
+    "archiveTake",
+    catalog.map((take) => [
+      take.take_id,
+      `${new Date(take.created * 1000).toLocaleString()} · ${
+        take.source
+      } · Side ${take.side} · ${take.take_id.slice(0, 8)}`,
+    ]),
+    "No recordings yet"
+  );
+  if (selected) el("archiveTake").value = selected;
+  drawArchive();
+}
+el("archiveOpen").onclick = async () => {
+  el("takeArchive").showModal();
+  setText("archiveStatus", "Loading archive…");
+  try {
+    await loadArchive();
+    setText(
+      "archiveStatus",
+      catalog.length
+        ? ""
+        : "No takes yet. Start a rehearsal or a manual recording."
+    );
+  } catch (error) {
+    setText("archiveStatus", error.message);
+  }
+};
+for (const id of [
+  "archiveTake",
+  "archiveAttempt",
+  "archiveOther",
+  "takeUpload",
+])
+  el(id).onchange = drawArchive;
+for (const [id, action] of Object.entries({
+  selectTake: "select",
+  recheck: "reanalyze",
+  merge: "combine",
+  prepareTake: "prepare",
+  importTake: "import",
+  saveStimulus: "stimulus.wav",
+  captureFile: "capture.wav",
+  reportFile: "report",
+})) {
+  el(id).onclick = async () => {
+    if (archiveBusy) return;
+    const take = el("archiveTake").value,
+      pass = el("archiveAttempt").value;
+    archiveBusy = true;
+    drawArchive();
+    setText("archiveStatus", "Working…");
+    try {
+      if (action.endsWith(".wav") || action === "report") {
+        const name = action === "report" ? el("archiveReport").value : action;
+        const url = `archive/${take}/${
+          action === "stimulus.wav" ? "" : pass + "/"
+        }${name}`;
+        download(await (await api(url)).blob(), `${take}-${pass}-${name}`);
+        setText("archiveStatus", "Download ready.");
+      } else {
+        const result = await (
+          await api(`archive/${action}`, {
+            method: "POST",
+            headers: {
+              "X-Take": take,
+              "X-Attempt": pass,
+              "X-Other": el("archiveOther").value,
+            },
+            body:
+              action === "prepare"
+                ? "A"
+                : action === "import"
+                ? el("takeUpload").files[0]
+                : null,
+          })
+        ).json();
+        if (action === "select") {
+          await refresh();
+          el("mode").value = "replay";
+          render();
+          el("takeArchive").close();
+        } else {
+          await loadArchive(result.take_id);
+          if (result.attempt) el("archiveAttempt").value = result.attempt;
+          setText(
+            "archiveStatus",
+            result.verdict
+              ? `${verdict(result)} · ${result.reason || "Every byte matches."}`
+              : "Rehearsal prepared. No signal sent."
+          );
+        }
+      }
+    } catch (error) {
+      setText("archiveStatus", error.message);
+    } finally {
+      archiveBusy = false;
+      drawArchive();
+    }
+  };
+}
+
 function verdict(report) {
   return (
     {
       pass_clean: "Clean pass",
+      pass_combined: "Recovered across two replays",
       pass_repaired: "Pass with repair",
       pass_with_loss: "Pass with packet loss",
       fail: "Trial did not pass",
@@ -839,6 +1069,21 @@ function updateInspector() {
   setText("source", inspectorReport()?.source || "No source");
   meter();
 }
+el("eventLog").onclick = () => {
+  const events = [...(inspectorReport()?.events || [])].sort(
+    (left, right) => left.start - right.start
+  );
+  el("eventRows").replaceChildren(
+    ...events.map((event) => {
+      const row = document.createElement("li");
+      row.textContent = `${event.start.toFixed(2)}–${event.end.toFixed(
+        2
+      )} s · ${event.label}${event.estimated ? " (estimated)" : ""}`;
+      return row;
+    })
+  );
+  el("traceEvents").showModal();
+};
 for (const [id, name] of [
   ["showTrace", "trace"],
   ["showLevels", "levels"],

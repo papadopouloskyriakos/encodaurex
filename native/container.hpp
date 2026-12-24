@@ -20,7 +20,7 @@ struct Music {
   Json meta;
   std::vector<Part> frames;
 };
-inline Music inspect(const Bytes &data) {
+inline Music inspect(const Bytes &data, bool partial = false) {
   require(data.size() >= 9 && !memcmp(data.data(), "ECDC\0", 5),
           "unsupported ECDC signature");
   size_t size = word(data, 5, 4);
@@ -50,6 +50,8 @@ inline Music inspect(const Bytes &data) {
     size_t count = std::min<size_t>(48000, samples - offset),
            tokens = (count + 319) / 320, bits = tokens * books * 10,
            end = cursor + 4 + (bits + 7) / 8;
+    if (partial && end > data.size())
+      return music;
     require(end <= data.size(), "truncated ECDC segment");
     auto scale = std::bit_cast<float>(uint32_t(word(data, cursor, 4)));
     require(std::isfinite(scale) && scale >= 0 &&

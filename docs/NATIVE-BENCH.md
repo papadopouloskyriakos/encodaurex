@@ -26,8 +26,9 @@ in your browser. For a remote console forward the **same** port over owner
 SSH or use the [optional LAN HTTPS listener](#lan-access). Do not expose
 the console to the internet or include the key in the URL.
 The browser needs no external assets. Refreshing does not restart a job.
-The Cubie keeps only the last job in memory. Save music files before the
-next job. The browser also keeps a short trial journal for the current tab.
+The console keeps the latest job in memory. Save music files before the
+next job. C60 takes have a separate persistent archive. The browser also
+keeps a short trial journal for the current tab.
 The Player tab plays into the browser, not the HAT. Input files are
 never accepted as proof of physical tape. Raw media is not kept in Git.
 
@@ -60,10 +61,12 @@ If a complete WAV survives but no report was produced, only the WAV is
 available. Reimport a saved file with **Trial → Import a captured WAV**.
 Its new report is labelled **Imported WAV**, not physical tape evidence.
 
-Only the latest job's capture is available. It survives a page refresh but
-expires at the next job or console restart. The journal stores reports only.
-Simulation and sending a signal to the deck do not produce captures. Stopped
-jobs and incomplete or invalid WAVs do not offer a download.
+The latest-job download expires at the next job or console restart. For a
+cassette attempt, **Trial → Take archive** keeps the original untrimmed WAV
+even after a failed decode or a controlled stop with samples. It also keeps
+the stimulus, expected payload, side, guarded HAT output setting, operator's
+deck playback volume and separate reports. A stopped or timed-out job does
+not earn a pass. Simulation and sending a signal do not produce captures.
 
 **Journal** keeps the last 12 completed trial reports observed in this tab,
 including analyzed failures. Filter by source, add a short note, compare two
@@ -197,16 +200,18 @@ To remove proxy support, remove the two settings and restart the LAN unit.
 2. A physical job requires the supported ULTRA V3 configuration and an active
    independent system watchdog. Keep other audio clients off the HAT. Do not
    force a busy device, lift the thermal protections or enable input monitoring.
-3. Fit a blank C60 and wind beyond its clear leader. Connect HAT headphone
-   out to deck AUX in. Select **Record to cassette**, press Record on the deck,
-   then send the trial. The browser cannot operate the mechanical transport.
-4. Stop and rewind to before the tones. Connect deck headphone out to HAT
-   line-in. Start the 25-second replay capture, then press Play on the deck.
-   Stop the deck when the trial ends. Leave ample time for both markers.
-   To try the same recording again, rewind and choose **Capture cassette replay**.
-   That action listens only. It does not send another signal to the deck.
-   It stays available after a page refresh until the console service restarts
-   or you start a new recording.
+3. Turn Surround off. Fit a blank recordable C60, clear the leader and connect
+   HAT headphone out to deck AUX in. Select **Record to cassette** and choose
+   the side. Press Record fully on the deck, then send the signal. Each send
+   creates a new 128-bit take ID inside the 4,097 bytes. Cable and simulation
+   keep their original fixed reference. **Signal sent** is not tape evidence.
+4. **Stop → Rewind → Stop.** Disconnect the recording cable. Connect deck
+   headphone out to HAT line-in. Enter the deck volume as a knob position,
+   not the HAT output level. Start replay capture and wait for **Capture armed**
+   before pressing Play. Allow for the recorded leader within the 20-second
+   start-tone window. Capture ends after the end tone plus half a second or
+   at the 32-second hard limit. Stop the deck. The independent 40-second I/O
+   guard is unchanged. Use **Take archive → Use for replay** after a restart.
 5. Check channel order, clipping, speed difference, repairs, missing packets
    and byte equality. Save both the capture WAV and its matching JSON before
    the next trial, especially after a failed decode. A clean pass is not the
@@ -221,6 +226,55 @@ The analyzer estimates speed relative to the generated trial and reports raw
 levels before gain correction. Only the selected modem span is decoded.
 The mandatory v2 end record, parity, digest and final known-byte comparison
 remain independent checks. A missing field on failure is unknown, not zero.
+
+### Reopen a take
+
+In **Trial → Take archive**, choose the recording and the replay attempt.
+**Save WAV** returns the received bytes unchanged. **Reanalyze** appends a
+report. **Combine** uses two different attempts of the selected take. Both
+must contain matching verified start and end records, normal routing and
+no clipping. The receiver combines CRC-checked packets, rejects conflicts,
+checks parity and the final digest and compares every decoded byte. It does
+not fill gaps from the expected file. A combined pass does not change either
+original verdict. Its report names both attempts and the recovered binary.
+**Trace → Events** gives times from the start of the original recording.
+Missing-packet spans are estimates. Clipping, tone windows and channel-level
+dropouts are observations.
+
+The owner-only `takes/` directory lives beside the service key. New work is
+refused before arming if it would exceed 1 GiB of archive space or leave less
+than 512 MiB free. No automatic deletion or replacement occurs. To reclaim
+space, stop the service and move complete take directories to private storage.
+The archive includes raw audio. Do not put it or the owner key in Git. To
+rehearse with no hardware, open **File-only rehearsal**, create a take, save
+its stimulus and analyze it against that take. The source remains **Imported
+WAV**, even on an exact match. Normal WAV imports outside the archive still
+check the fixed cable reference.
+
+### File-only prototypes
+
+To try the paced Live Tape receiver, use a whole ECDC file in a single native
+v2 carrier. This prototype does not open ALSA or operate the two-sided deck.
+
+```sh
+"$bench" encode --format v2 clean.ecdc music-carrier.wav
+cat music-carrier.wav | "$bench" player live --model "$decoder" > live.pcm 2> live.json
+"$bench" fingerbot dry-run record lost
+```
+
+Live Tape reads canonical 48 kHz stereo PCM16 WAV from stdin, up to 120 s.
+It emits stereo PCM16 to stdout as contiguous verified blocks become decodable,
+without seeking or waiting for EOF. Streaming PCM is provisional until final
+integrity passes. The receipt measures first PCM, first sound at or above 32
+PCM counts, output-buffer gaps and parity recovery. These are software sink
+timings, not measured loudspeaker latency. A truncated stream exits nonzero
+even if provisional audio was emitted.
+
+The Fingerbot dry run accepts `record`, `stop`, `rewind` or `play` and a
+`delayed`, `duplicate`, `late` or `lost` simulated acknowledgement. The receipt
+counts one transmission and never confirms mechanical movement. A timeout is
+unknown, not a request to press again. There is no Zigbee connection. Keep
+Stop accessible and use manual buttons for the first test.
 
 ## Repeat the software gates
 

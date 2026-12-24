@@ -193,28 +193,22 @@ Bytes cpu_encode(const Path &input, const Path &model, int books) {
   inspect(data);
   return data;
 }
-Json cpu_decode(const Bytes &data, const Music &music, const Path &model,
-                const std::optional<Path> &path, int threads) {
-  using Clock = std::chrono::steady_clock;
-  const auto start = Clock::now();
-  CpuSession session(model, threads);
-  std::unique_ptr<Output> output;
-  std::unique_ptr<Writer> writer;
-  if (path) {
-    output = std::make_unique<Output>(*path);
-    writer = std::make_unique<Writer>(*output);
-  }
-  size_t first = music.frames[0].tokens * 320;
-  std::vector<float> weight(first), denominator(48000), left(48000),
-      right(48000);
-  for (size_t idx = 0; idx < first; idx++)
-    weight[idx] = .5f - std::abs(float(double(idx + 1) / (first + 1)) - .5f);
+struct Renderer {
+  CpuSession session;
+  std::vector<float> weight, denominator, left, right;
   size_t clipped = 0;
-  const double cold =
-      std::chrono::duration<double>(Clock::now() - start).count();
-  Json latencies = Json::array();
-  for (auto part : music.frames) {
-    const auto segment_start = Clock::now();
+  Renderer(const Path &model, int threads)
+      : session(model, threads), denominator(48000), left(48000), right(48000) {
+  }
+  std::vector<int16_t> segment(const Bytes &data, const Music &music,
+                               const Part &part) {
+    if (weight.empty()) {
+      auto first = part.tokens * 320;
+      weight.resize(first);
+      for (size_t idx = 0; idx < first; idx++)
+        weight[idx] =
+            .5f - std::abs(float(double(idx + 1) / (first + 1)) - .5f);
+    }
     auto audio_tensor = session.segment(data, part, music.books);
     size_t length = part.tokens * 320;
     const float *audio = audio_tensor.GetTensorData<float>();
@@ -233,28 +227,105 @@ Json cpu_decode(const Bytes &data, const Music &music, const Path &model,
         pcm[idx * 2 + side] =
             lrint(std::clamp(value * 32768.f, -32768.f, 32767.f));
       }
+    for (auto buffer : {&left, &right, &denominator}) {
+      std::copy(buffer->begin() + 47520, buffer->end(), buffer->begin());
+      std::fill(buffer->begin() + 480, buffer->end(), 0.f);
+    }
+    return pcm;
+  }
+};
+Json cpu_decode(const Bytes &data, const Music &music, const Path &model,
+                const std::optional<Path> &path, int threads) {
+  using Clock = std::chrono::steady_clock;
+  const auto start = Clock::now();
+  Renderer renderer(model, threads);
+  std::unique_ptr<Output> output;
+  std::unique_ptr<Writer> writer;
+  if (path) {
+    output = std::make_unique<Output>(*path);
+    writer = std::make_unique<Writer>(*output);
+  }
+  const double cold =
+      std::chrono::duration<double>(Clock::now() - start).count();
+  Json latencies = Json::array();
+  for (const auto &part : music.frames) {
+    auto segment_start = Clock::now();
+    auto pcm = renderer.segment(data, music, part);
+    auto ready = pcm.size() / 2;
     if (writer)
       writer->pcm(pcm.data(), ready);
     else
       require(fwrite(pcm.data(), 4, ready, stdout) == ready,
               "PCM output failed");
-    for (auto buffer : {&left, &right, &denominator}) {
-      std::copy(buffer->begin() + 47520, buffer->end(), buffer->begin());
-      std::fill(buffer->begin() + 480, buffer->end(), 0.f);
-    }
     latencies.push_back(
         std::chrono::duration<double>(Clock::now() - segment_start).count());
   }
   if (writer)
     writer->finish();
-  return {{"samples", music.samples},     {"segments", music.frames.size()},
-          {"clipped_samples", clipped},   {"cold_seconds", cold},
-          {"segment_seconds", latencies}, {"backend", "ONNX Runtime CPU"}};
+  return {{"samples", music.samples},
+          {"segments", music.frames.size()},
+          {"clipped_samples", renderer.clipped},
+          {"cold_seconds", cold},
+          {"segment_seconds", latencies},
+          {"backend", "ONNX Runtime CPU"}};
 }
 #endif
 } // namespace
 Json music_command(const std::vector<std::string> &args) {
   require(args.size() >= 3, "expected a music command");
+#ifdef EA_ORT
+  if (args[0] == "player" && args[1] == "live") {
+    require(args.size() == 4 && args[2] == "--model",
+            "expected player live --model DIRECTORY < carrier.wav > audio.pcm");
+    using Clock = std::chrono::steady_clock;
+    auto start = Clock::now();
+    Renderer renderer(args[3], 1);
+    size_t segments = 0, samples = 0;
+    double queued_until = 0;
+    Json first = nullptr, audible = nullptr, gaps = Json::array();
+    size_t expected_samples = 0;
+    auto receipt = stream_transport([&](const Bytes &prefix) {
+      if (prefix.size() < 9 || prefix.size() < 9 + word(prefix, 5, 4))
+        return;
+      auto music = inspect(prefix, true);
+      expected_samples = music.samples;
+      while (segments < music.frames.size()) {
+        auto pcm = renderer.segment(prefix, music, music.frames[segments++]);
+        double now =
+            std::chrono::duration<double>(Clock::now() - start).count();
+        if (first.is_null())
+          first = now;
+        else if (now > queued_until + .01)
+          gaps.push_back({{"start", queued_until}, {"resumed", now}});
+        if (audible.is_null()) {
+          auto sample = std::find_if(pcm.begin(), pcm.end(), [](int16_t value) {
+            return abs(int(value)) >= 32;
+          });
+          if (sample != pcm.end())
+            audible = std::max(queued_until, now) +
+                      double((sample - pcm.begin()) / 2) / rate;
+        }
+        queued_until =
+            std::max(queued_until, now) + double(pcm.size() / 2) / rate;
+        require(fwrite(pcm.data(), 2, pcm.size(), stdout) == pcm.size() &&
+                    !fflush(stdout),
+                "live PCM sink closed");
+        samples += pcm.size() / 2;
+      }
+    });
+    if (receipt.at("final_integrity") == true &&
+        (!samples || samples != expected_samples)) {
+      receipt["final_integrity"] = false;
+      receipt["reason"] = "incomplete ECDC payload";
+    }
+    receipt["first_pcm_seconds"] = first;
+    receipt["first_sound_seconds"] = audible;
+    receipt["gaps"] = gaps;
+    receipt["samples_emitted"] = samples;
+    receipt["segments_emitted"] = segments;
+    return receipt;
+  }
+#endif
   if (args[0] == "player" && (args[1] == "split" || args[1] == "recover"))
     return sides(args);
   if (args[0] == "player")
