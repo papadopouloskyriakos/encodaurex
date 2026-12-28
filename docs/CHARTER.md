@@ -27,6 +27,10 @@ remain open. Use the validation results to guide those decisions.
 
 ## Planned deliverables
 
+### Tape data qualification
+
+One physical TDK B-60 Side A read returned the complete sealed file at 23.43757 kb/s with offline S16 recovery. The next gate is three independently recorded writes across at least two tapes with the receiver frozen in advance. The project will score ordered file equality, correction margin and elapsed rate on each read. A reproducible receiver package and a causal implementation are separate engineering milestones. [Bench evidence and next experiments](TDK-FULL-SIDE.md#next-experiments)
+
 ### Live Tape
 
 **File prototype available. Physical playback remains open.** The [paced WAV receiver](NATIVE-BENCH.md#file-only-prototypes) emits audio before EOF. The target is to read cassette audio continuously in real time through
