@@ -1,4 +1,4 @@
-# EncodAurex
+# EncodAurex — Neural Cassette Dock
 
 ![EncodAurex. Digital music. Analog tape. Two modem signals beside a Type I C60 cassette.](docs/img/banner.svg)
 
@@ -9,12 +9,9 @@ cassettes. Imagine reading 40 seconds of music from 30 seconds of tape.
 The player could save the extra ten seconds in RAM and keep playing while
 you turn the cassette over.
 
-> **Working software, physical tape still ahead.** The offline modem recovers
-> data from stereo PCM, tracks speed variation and repairs limited packet loss.
-> EnCodec and an A733 NPU playback path have been tested with generated music.
-> The ULTRA V3 physical stereo cable loop passed. Continuous Live Tape and an actual cassette flip remain open.
+> **23.43757 kb/s of verified user data from one physical cassette side.** One write and one playback of TDK B-60 Side A on 28–29 December 2026 yielded **5,348,880 ordered bytes**. The experimental receiver decoded the saved stereo recording offline. The file matched its pre-recording SHA-256. The frozen receiver recovered 4,827,424 bytes, and the four-byte correction-margin target remains unmet.
 
-[Bench plan](docs/VALIDATION.md) / [C++ migration ledger](docs/CPP-PORT.md) / [Project charter](docs/CHARTER.md) / [Brand kit](docs/brand/README.md)
+[Full-side results and timeline](docs/TDK-FULL-SIDE.md) · [Validation plan](docs/VALIDATION.md) · [Live Tape goals](docs/CHARTER.md#live-tape) · [C++ migration ledger](docs/CPP-PORT.md) · [Brand kit](docs/brand/README.md)
 
 ## Current status
 
@@ -22,7 +19,7 @@ you turn the cassette over.
 24 December 2026 the native supervisor passed a fresh 30-minute NPU run and
 the live console recovered all 4,097 bytes through the physical stereo cable.
 The capture WAV also survived export and reimport unchanged. See the
-[release evidence](docs/CPP-PORT.md#cubie-release-evidence). No cassette has been tested.
+[release evidence](docs/CPP-PORT.md#cubie-release-evidence). The first complete low-band C60 diagnostic recovered 4,097 bytes from tape later that day.
 
 **Digital audio bring-up resumed on 2026-12-23.** The MIC ULTRA+ arrived
 and the owner reported the J3 repair complete. J3 remains unused. The Cubie
@@ -182,7 +179,8 @@ hardware evidence.
 | Four paths at both codec rates | [Bounded benchmark campaign](docs/BENCHMARK80.md) and a short INT16 NPU trial with the CPU worker pinned to A76 |
 | First sustained INT16 attempt | [591.68-second trial](docs/SUSTAINED.md), stopped by the 80 °C guard without reaching equilibrium |
 | Lower A76 ceiling | [1083.81-second cap trial](docs/FREQUENCY.md), gapless in that window but without final equilibrium |
-| Latest long playback and HDMI drain | [30-minute profile validation](docs/PLAYBACK.md), with the gap and restoration caveats above |
+| Clocked NPU playback and HDMI drain | [30-minute profile validation](docs/PLAYBACK.md), with the gap and restoration caveats above |
+| 28–29 December 2026 · full TDK side | [Physical setup, four receiver grades, rates and next tests](docs/TDK-FULL-SIDE.md) |
 
 ## Two channels, one stream
 
@@ -204,7 +202,7 @@ change the current playback defaults.
 The optional codec is [EnCodec](https://github.com/facebookresearch/encodec)
 at **3 or 6 kbit/s** for stereo music. Its 48 kHz stereo model uses future audio
 frames. The software reports actual serialized rate, segment decode time and
-startup reserve. Physical tape playback and listening checks remain unverified.
+startup reserve. Earlier tape tests recovered codec files offline. Full-side live music playback and listening acceptance remain open.
 
 ## What a ten-second flip costs
 
@@ -214,7 +212,7 @@ modem to lock on again.
 
 | Quantity | Working budget |
 | --- | --- |
-| Modem target | 2 x 5.79 kbit/s = **11.58 kbit/s** before overhead and losses |
+| Original design target for the flip example | 2 x 5.79 kbit/s = **11.58 kbit/s** before overhead and losses |
 | Music consumed in 10 seconds | 6 kbit/s x 10 s = **60 kbit**, or **7.5 kB** |
 | Example recovery rate | At 8 kbit/s of verified music data, the buffer gains **2 kbit/s** |
 | Time to build that reserve | 60 kbit / 2 kbit/s = **30 seconds** of steady playback |
@@ -227,10 +225,10 @@ makes it through the flip with no buffer underrun or audible gap.
 
 | Hardware | Readiness and next check |
 | --- | --- |
-| [Toshiba AUREX AX-W10C](https://www.aurex.jp/products/ax-w10c/) | Record distinct signals through AUX and recover both from the wired headphone output. |
+| [Toshiba AUREX AX-W10C](https://www.aurex.jp/products/ax-w10c/) | Recorded the full Side A through AUX and returned both channels through the wired headphone output. |
 | [Radxa Cubie A7Z](https://docs.radxa.com/en/cubie/a7z) with Allwinner A733 and 8 GB RAM | Physical stereo input verified. Concurrent live tape transport and sustained larger-buffer playback remain unverified. |
-| [RaspiAudio MIC ULTRA+](https://raspiaudio.com/product/ultra/) | The ULTRA V3 passed a physical stereo cable loop at 48 kHz. Deck levels and tape performance remain unknown. |
-| RTM Type I cassettes | Start with C60, the length Toshiba recommends. Repeat the tests separately on C90. |
+| [RaspiAudio MIC ULTRA+](https://raspiaudio.com/product/ultra/) | The mounted ULTRA V3 sent and captured the full-side S16 test at 48 kHz. |
+| TDK B-60 and other Type I cassettes | Side A of one TDK B-60 returned the complete S16 file. Independent C60 writes and a separate C90 qualification remain open. |
 
 **Start with a cable.** With input monitoring off and levels low, loop the
 interface output back to its line input using a 3.5 mm stereo TRS cable.

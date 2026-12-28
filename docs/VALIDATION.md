@@ -1,4 +1,6 @@
-# Initial validation
+# Validation
+
+The 28–29 December 2026 TDK B-60 Side A read verified all 5,348,880 ordered bytes offline. The original receiver grade, correction-margin miss, rate denominators and repeat criteria are in the [full-side test report](TDK-FULL-SIDE.md).
 
 ## Software checks
 
@@ -54,7 +56,7 @@ mocked device interfaces and the labelled ALSA null endpoint. They do not
 exercise an NPU or a physical audio connection. The separate
 [overlay compile and merge checks](../hardware/cubie-a7z/README.md#recorded-offline-checks)
 are file-only evidence. Neither establishes MIC ULTRA+ compatibility, stereo
-cassette capture or a real tape flip. The physical sequence below remains open.
+cassette capture or a real tape flip. The hardware checks below have separate physical receipts.
 
 ## Physical bench checks
 
@@ -67,8 +69,7 @@ The physical stereo cable baseline passed on 23 December 2026. Sixteen solo
 tone windows across two nominal trials had correct channel order with about
 40 dB of conservative separation. No samples clipped and ALSA reported no
 overruns or underruns. The 4,097-byte v2 transfer passed unchanged. The
-erasure controls were applied offline to the captured waveform. No cassette
-has been recorded or replayed. See the [first C60 procedure](NATIVE-BENCH.md).
+erasure controls were applied offline to the captured waveform. The following day, a physical C60 diagnostic returned the full 4,097-byte file. See the [first C60 procedure](NATIVE-BENCH.md) and [subsequent tape results](TDK-FULL-SIDE.md).
 
 Run these checks in order. Record the device models and revisions, board and audio
 driver, operating system and kernel, sample format and rate, channel routing,
