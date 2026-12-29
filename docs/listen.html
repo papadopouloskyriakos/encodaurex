@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wagner on cassette · EncodAurex</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #201d18; background: #faf7ef; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 62rem; margin: 0 auto; padding: 2rem clamp(1.1rem, 4vw, 3.5rem) 3rem; }
+    a { color: #26594c; text-underline-offset: .18em; }
+    nav { padding-bottom: 1rem; border-bottom: 1px solid #c8beb0; }
+    nav a { color: inherit; font-weight: 750; }
+    h1, h2, p { margin-top: 0; }
+    h1 { font: 500 clamp(2.5rem, 7vw, 4.7rem)/1.02 Georgia, serif; letter-spacing: -.045em; margin-bottom: .8rem; }
+    h2 { font-size: 1.26rem; line-height: 1.25; margin-bottom: .5rem; }
+    p, li, label { line-height: 1.55; }
+    .intro { display: grid; grid-template-columns: 1.16fr 1fr; gap: 1.5rem; align-items: center; margin: 1.5rem 0; }
+    .intro p { color: #504a40; margin-bottom: 0; }
+    .intro img { width: 100%; height: auto; border-radius: .4rem; display: block; }
+    .players { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .player { min-width: 0; background: #fffdf7; border: 1px solid #c8beb0; border-top: .28rem solid #49665a; border-radius: .4rem; padding: 1.15rem; scroll-margin: 1rem; }
+    .player + .player { border-top-color: #a34d2d; }
+    .player p { color: #504a40; margin-bottom: .8rem; font-size: .95rem; }
+    audio { width: 100%; display: block; }
+    .files { font-size: .9rem; margin-top: .7rem; }
+    .options { display: flex; flex-wrap: wrap; gap: .8rem 1.5rem; align-items: center; padding: 1.15rem 0; }
+    .options[hidden] { display: none; }
+    label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+    input { accent-color: #315a4c; width: 1.1rem; height: 1.1rem; margin: 0; }
+    select { max-width: 100%; padding: .4rem; background: #fffdf7; color: inherit; border-radius: .25rem; border: 1px solid #81786a; font: inherit; }
+    details { border-top: 1px solid #c8beb0; padding-top: .9rem; }
+    summary { cursor: pointer; font-weight: 650; }
+    details p { margin: .75rem 0; }
+    ul { padding-left: 1.3rem; }
+    #status { color: #893715; margin: 0 0 .8rem; }
+    :focus-visible { outline: .17rem solid #b34c1e; outline-offset: .2rem; }
+    @media (max-width: 43rem) {
+      main { padding-top: 1rem; }
+      .intro { grid-template-columns: 1fr; gap: .8rem; }
+      .intro img { max-height: 12rem; object-fit: cover; }
+      .players { grid-template-columns: 1fr; }
+      .options { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <nav aria-label="Project"><a href="https://github.com/papadopouloskyriakos/encodaurex">EncodAurex</a></nav>
+  <header class="intro">
+    <div><h1>Wagner on cassette</h1><p>Compare the original stereo programme with the music recovered from TDK Side B. Both versions run for 28 minutes and 41 seconds.</p></div>
+    <img src="img/encodaurex-tape-bench.jpg" width="1920" height="1080" alt="The AUREX cassette deck connected to the Cubie audio board on the test bench">
+  </header>
+  <div class="players">
+    <section id="original" class="player" aria-labelledby="original-title">
+      <h2 id="original-title">Original WAV</h2>
+      <p>The 48 kHz stereo master used as the encoder input.</p>
+      <audio id="original-audio" controls preload="metadata" aria-label="Play the original Wagner recording" src="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-side-b-original-48k.wav"></audio>
+      <div class="files"><a href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-side-b-original-48k.wav">Open original WAV</a></div>
+    </section>
+    <section id="tape" class="player" aria-labelledby="tape-title">
+      <h2 id="tape-title">Tape decode · 18 kb/s</h2>
+      <p>One continuous offline decode of all 12 stereo EnCodec codebooks recovered from tape. The three layers carry about 6 kb/s each.</p>
+      <audio id="tape-audio" controls preload="metadata" aria-label="Play the three-layer Wagner tape decode" src="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-offline-tape-reconstruction.wav"></audio>
+      <div class="files"><a href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-offline-tape-reconstruction.wav">Open decoded WAV</a></div>
+    </section>
+  </div>
+  <div class="options" id="options" hidden>
+    <label for="passage">Jump to <select id="passage">
+      <option value="" selected>Choose a passage</option>
+      <option value="0">Meistersinger · Prelude</option><option value="697.1632708333">Evening Star · 1913 recording</option>
+      <option value="950.7673541667">Ride of the Valkyries</option><option value="982.7673541667">Ride · brass comparison at 0:32</option>
+      <option value="1091.4037083333">Siegfried’s Funeral March</option>
+    </select></label>
+    <label><input type="checkbox" id="match" checked> Match position when switching players</label>
+  </div>
+  <p id="status" role="status" aria-live="polite"></p>
+  <details>
+    <summary>How the comparison was made and recording credits</summary>
+    <p>The AUREX recorded the three-layer music data onto a TDK B-60. After the physical read, the project verified the recovered data and decoded it to a continuous stereo WAV. Both players use the same programme frames at source gain. The second track is a 1913 disc recording, and its surface noise is audible in the original.</p>
+    <ul>
+      <li><em>Die Meistersinger von Nürnberg</em>, Prelude to Act I. Musopen public-domain recording. The release does not name the ensemble or conductor. <a href="https://commons.wikimedia.org/wiki/File:Richard_Wagner_-_die_meistersinger_von_nurnberg_-_overture.ogg">Recording credits</a></li>
+      <li><em>Tannhäuser</em>, “O du, mein holder Abendstern”. Charles W. Clark, baritone, recorded in 1913. Public domain in the United States per Wikimedia Commons. <a href="https://commons.wikimedia.org/wiki/File:O_Star_of_Eve_(Tannhauser).ogg">Recording credits</a></li>
+      <li><em>Die Walküre</em>, “Ride of the Valkyries”. Conducted by Philip Milman and funded by Ludwig and Schlatt. EncodAurex converted the stereo master to PCM16 and processed it for tape. <a href="https://commons.wikimedia.org/wiki/File:Ride_of_the_Valkyries.ogg">Recording credits</a> · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a></li>
+      <li><em>Götterdämmerung</em>, “Siegfried’s Funeral March and Finale”. United States Marine Band, conducted by Colonel John R. Bourgeois, December 1981. Transcriptions by Howard Bowlin and John Bourgeois. Public-domain US government recording. <a href="https://commons.wikimedia.org/wiki/File:Siegfrieds_funeral_march_and_finale.ogg">Recording credits</a></li>
+    </ul>
+    <p>The separate full Cubie headphone-device replay includes its 15.920 seconds of clock holds. Three driver underruns were logged. <a href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-clocked-tape-replay-pregain.wav">Download the timed pre-gain replay</a> · <a href="https://github.com/papadopouloskyriakos/encodaurex/blob/main/docs/WAGNER-SIDE-B.md">Tape results</a> · <a href="https://github.com/papadopouloskyriakos/encodaurex/blob/main/docs/wagner-tracklist.md">Track times and sources</a></p>
+  </details>
+</main>
+<script>
+  const players = Array.from(document.querySelectorAll("audio"));
+  const match = document.getElementById("match");
+  const status = document.getElementById("status");
+  const pendingSeek = new WeakMap();
+  let active;
+  function seek(player, seconds) {
+    if (player.readyState < HTMLMediaElement.HAVE_METADATA) {
+      pendingSeek.set(player, seconds);
+      return;
+    }
+    pendingSeek.delete(player);
+    if (Math.abs(player.currentTime - seconds) > 0.05) {
+      player.currentTime = Math.min(seconds, player.duration);
+    }
+  }
+  for (const player of players) {
+    player.addEventListener("loadedmetadata", () => {
+      if (pendingSeek.has(player)) seek(player, pendingSeek.get(player));
+    });
+    player.addEventListener("play", () => {
+      const previous = active;
+      active = player;
+      if (previous && previous !== player) {
+        const position = previous.currentTime;
+        previous.pause();
+        if (match.checked && !previous.ended) seek(player, position);
+      }
+      status.textContent = "";
+    });
+    player.addEventListener("error", () => {
+      const name = player.id === "tape-audio" ? "tape decode" : "original";
+      status.textContent = "The " + name + " could not load. Use its WAV link to open the recording.";
+    });
+  }
+  document.getElementById("passage").addEventListener("change", (event) => {
+    if (!event.target.value) return;
+    for (const player of players) seek(player, Number(event.target.value));
+  });
+  document.getElementById("options").hidden = false;
+</script>
+</body>
+</html>

@@ -2,6 +2,8 @@
 
 ![EncodAurex. Digital music. Analog tape. Two modem signals beside a Type I C60 cassette.](docs/img/banner.svg)
 
+![A cassette in the clear-lidded AUREX portable deck, cabled to the Cubie and its audio HAT on the test bench.](docs/img/encodaurex-tape-bench.jpg)
+
 **Can you flip a cassette in the middle of a guitar solo and hear every note?**
 
 EncodAurex is a DIY experiment in storing digital music on ordinary Type I
@@ -11,11 +13,26 @@ you turn the cassette over.
 
 > **23.43757 kb/s of verified user data from one physical cassette side.** One write and one playback of TDK B-60 Side A on 28–29 December 2026 yielded **5,348,880 ordered bytes**. The experimental receiver decoded the saved stereo recording offline. The file matched its pre-recording SHA-256. The frozen receiver recovered 4,827,424 bytes, and the four-byte correction-margin target remains unmet.
 
-**Listen to Wagner from a real cassette.** The 29 December Side B read recovered all 1,739 three-layer music segments from a 28:41 programme. The short A/B compares the encoder input with music decoded on the Cubie while the AUREX played. The complete offline reconstruction and a separate clocked replay to the physical headphone device are also available. That full replay drained with 15.920 s of software holds and three device underruns. The uninterrupted zero-reserve physical headphone attempt stopped after about 80 s. Both protected END copies on this edition remain unverified.
+## Listen to Wagner from a real cassette
+
+The two full players cover the same **28:41.007** and the same 82,608,335 stereo frames. The first plays the PCM fed to the encoder. The second plays one continuous offline decode of the verified Side B tokens, before headphone gain. Switch players at the same position or jump to the brass entrance in *Ride of the Valkyries*.
+
+| Original stereo programme | 18 kb/s stereo from the cassette |
+| --- | --- |
+| <picture><source srcset="https://raw.githubusercontent.com/papadopouloskyriakos/encodaurex/main/docs/img/wagner-original-waveform.png" />![Original programme amplitude](https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-side-b-original-48k.wav)</picture> | <picture><source srcset="https://raw.githubusercontent.com/papadopouloskyriakos/encodaurex/main/docs/img/wagner-tape-waveform.png" />![Tape decode amplitude](https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-offline-tape-reconstruction.wav)</picture> |
+| [Play the full original](https://papadopouloskyriakos.github.io/encodaurex/#original) · [Download WAV](https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-side-b-original-48k.wav) | [Play the full tape decode](https://papadopouloskyriakos.github.io/encodaurex/#tape) · [Download WAV](https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-offline-tape-reconstruction.wav) |
+
+The 29 December Side B read recovered all 1,739 three-layer music segments from a 28:41 programme. The short A/B compares the encoder input with music decoded on the Cubie while the AUREX played. The complete offline reconstruction and a separate clocked replay to the physical headphone device are also available. The [timed Cubie replay WAV](https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-clocked-tape-replay-pregain.wav) drained with 15.920 s of software holds and three device underruns. The uninterrupted zero-reserve physical headphone attempt stopped after about 80 s. Both protected END copies on this edition remain unverified.
 
 [20 s original Ride](https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/ride-32-52-original.wav) · [20 s physical live Ride](https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/ride-32-52-physical-live.wav) · [Full stereo downloads](https://github.com/papadopouloskyriakos/encodaurex/releases/tag/wagner-side-b-2026-12-29) · [Wagner results and timeline](docs/WAGNER-SIDE-B.md) · [Tracklist and recording credits, including Musopen and Philip Milman](docs/wagner-tracklist.md)
 
 [Side A results and timeline](docs/TDK-FULL-SIDE.md) · [Validation plan](docs/VALIDATION.md) · [Live Tape goals](docs/CHARTER.md#live-tape) · [C++ migration ledger](docs/CPP-PORT.md) · [Brand kit](docs/brand/README.md)
+
+## Related work and credit
+
+Magnus Gille’s **cassette-ai** is relevant prior art for recovering digital files from ordinary audio cassette. Gille recovered Freedoom Episode 1 byte-for-byte from a physical C90 through a deck speaker and a phone microphone. His d2x modem also passed a byte comparison on independent left and right tracks through a wired UCA222. Alongside the project’s experiments in reliable file capacity, its nine-track album *DECODED* makes music from the modem signal itself. [cassette-ai](https://github.com/Magnus-Gille/cassette-ai) · [Gille’s test log](https://github.com/Magnus-Gille/cassette-ai/blob/031886b66b6744060a17be4b226ac83731a30e08/STATUS.md) · [Play the Freedoom demo](https://magnus-gille.github.io/cassette-ai/)
+
+EncodAurex aims to be a standalone portable dock that plays an existing stereo performance as the tape turns. Our interleaved S16 modem recovered 5,348,880 ordered user bytes from TDK Side A. On Side B it carried 12 EnCodec codebooks in three successive four-book layers of about 6 kb/s each. The Cubie decoded the stream to headphones during physical playback. The full-side zero-reserve headphone attempt stopped after about 80 seconds. The complete uninterrupted music available above comes from verified tape data decoded offline. [Dock goals](docs/CHARTER.md#live-tape) · [Side A measurements](docs/TDK-FULL-SIDE.md) · [Side B signal path and playback grades](docs/WAGNER-SIDE-B.md#from-programme-to-headphones)
 
 ## Current status
 
