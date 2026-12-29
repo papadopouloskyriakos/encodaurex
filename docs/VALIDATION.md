@@ -133,3 +133,5 @@ and remains unvalidated on physical hardware.
 
 Use the results to judge feasibility and choose the next experiment. Measure usable
 music capacity and continuity of playback directly.
+
+The compact Wagner qualification records a complete writer/receiver round trip, a measured-clock erasure fixture and separate media-only and receiver-service estimates. Both editions use the same startup rules in the comparison. [Compact master qualification](WAGNER-SIDE-B.md#compact-master-qualification)

@@ -41,16 +41,18 @@ def serialize(rows, stripes, edition):
     return blocks
 
 
-def prepare(tokens_path, frames, edition, dest):
+def prepare(tokens_path, frames, edition, dest, tail_seconds=10):
     if not 0 < edition < 2**32 or not 0 < frames <= 1800*RATE:
         raise ValueError("Invalid edition or C60 programme length")
+    if type(tail_seconds) is not int or not 10 <= tail_seconds <= 60:
+        raise ValueError("Runout must be 10 to 60 whole seconds")
     if dest.exists():
         raise FileExistsError(dest)
     with np.load(tokens_path,allow_pickle=False) as z:
         rows = encode_rows(z['codes'],z['scales'],frames)
     stripes = (len(rows)+79)//80
-    # Each side contains two START copies, two END copies, 12+2 s before START and 10 s runout.
-    duration = 24+2*(6*stripes+4)
+    # Both protected END copies must fit before the selected quiet runout.
+    duration = 14+2*(6*stripes+4)+tail_seconds
     if duration > 1800:
         raise ValueError("Framed master exceeds nominal side duration")
     blocks = serialize(rows,stripes,edition)
@@ -79,7 +81,7 @@ constexpr size_t segments={len(segments)}, steps={token_edges(frames)[-1]}, rows
 """)
         receipt=dict(edition=edition,programme_frames=frames,stripes=stripes,data_groups_including_parity=len(blocks),
                      layers=3,usable_rows=len(rows),padding_row_slots=80*stripes-len(rows),planned_master_seconds=duration,
-                     protected_control_groups=4,transport_sha256=digest)
+                     protected_control_groups=4,tail_seconds=tail_seconds,transport_sha256=digest)
         (output/'layout.json').write_text(json.dumps(receipt,indent=2)+'\n')
         # An exclusive directory claim prevents concurrent builders replacing a bundle.
         dest.mkdir(mode=0o700)
@@ -102,6 +104,7 @@ if __name__=='__main__':
     parser.add_argument('frames',type=int)
     parser.add_argument('edition',type=int)
     parser.add_argument('new_directory',type=Path)
+    parser.add_argument('--tail-seconds',type=int,default=10)
     args=parser.parse_args()
     os.umask(0o077)
-    print(json.dumps(prepare(args.tokens,args.frames,args.edition,args.new_directory)))
+    print(json.dumps(prepare(args.tokens,args.frames,args.edition,args.new_directory,args.tail_seconds)))
