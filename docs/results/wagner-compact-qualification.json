@@ -1,0 +1,163 @@
+{
+  "edition": 1610679515,
+  "scope": "Completed host waveform round trips and sample-clock timing models",
+  "reference_edition": 1157797849,
+  "source_transport_bytes": 5255040,
+  "source_transport_sha256": "3d3b2caf99c26fe459e05799cab9cfbe8c9708b16c5665abc0fad16879585763",
+  "master_sha256": "0ce46bd528b149e9ec7f6e80b74a5bf4886314b182a389f08cc9eff88252e4c5",
+  "master_frames": 83136000,
+  "master_seconds": 1732.0,
+  "leader_chirp_runout_s": [
+    12,
+    2,
+    30
+  ],
+  "group_rms_dbfs_range": [
+    -20.00000830827193,
+    -19.999984127930276
+  ],
+  "end_master_intervals_s": [
+    [
+      1698,
+      1700
+    ],
+    [
+      1700,
+      1702
+    ]
+  ],
+  "clean": {
+    "control_ids": [
+      0,
+      1,
+      842,
+      843
+    ],
+    "control_checked_rows": [
+      20,
+      20,
+      20,
+      20
+    ],
+    "rows": 11178,
+    "segments": 1739,
+    "missing_direct_data_groups": []
+  },
+  "timing_fixture": {
+    "control_ids": [
+      0,
+      1,
+      842,
+      843
+    ],
+    "control_checked_rows": [
+      20,
+      20,
+      20,
+      20
+    ],
+    "rows": 11178,
+    "segments": 1739,
+    "missing_direct_data_groups": [
+      477
+    ]
+  },
+  "host_decode": {
+    "engine": "official EnCodec FP32, host CPU",
+    "frames": 82608335,
+    "segments": 1739,
+    "pcm_sha256": "228520fe8eeb079c79b96167cfee75f175d4dec36c11678e080711f419561e72",
+    "elapsed_s": 53.654308856930584
+  },
+  "rendered_wav_sha256": "9ae38925541741b93f9cf4f834d74cde702ae5011bc00a4d4c950b9531a0b449",
+  "clock_results_frames_at_48000_hz": {
+    "recorded": {
+      "media_only-0s": {
+        "first_music_frames": 288573,
+        "hold_frames": 809427,
+        "hold_segments": 70,
+        "programme_frames": 82608335,
+        "end_music_frames": 83706335
+      },
+      "media_only-1s": {
+        "first_music_frames": 336573,
+        "hold_frames": 761427,
+        "hold_segments": 68,
+        "programme_frames": 82608335,
+        "end_music_frames": 83706335
+      },
+      "media_only-2s": {
+        "first_music_frames": 384573,
+        "hold_frames": 713427,
+        "hold_segments": 58,
+        "programme_frames": 82608335,
+        "end_music_frames": 83706335
+      },
+      "board_service_model-0s": {
+        "first_music_frames": 520760,
+        "hold_frames": 733920,
+        "hold_segments": 33,
+        "programme_frames": 82608335,
+        "end_music_frames": 83863015
+      },
+      "board_service_model-1s": {
+        "first_music_frames": 568760,
+        "hold_frames": 685920,
+        "hold_segments": 29,
+        "programme_frames": 82608335,
+        "end_music_frames": 83863015
+      },
+      "board_service_model-2s": {
+        "first_music_frames": 616760,
+        "hold_frames": 637920,
+        "hold_segments": 28,
+        "programme_frames": 82608335,
+        "end_music_frames": 83863015
+      }
+    },
+    "compact": {
+      "media_only-0s": {
+        "first_music_frames": 288573,
+        "hold_frames": 22596,
+        "hold_segments": 6,
+        "programme_frames": 82608335,
+        "end_music_frames": 82919504
+      },
+      "media_only-1s": {
+        "first_music_frames": 336573,
+        "hold_frames": 0,
+        "hold_segments": 0,
+        "programme_frames": 82608335,
+        "end_music_frames": 82944908
+      },
+      "media_only-2s": {
+        "first_music_frames": 384573,
+        "hold_frames": 0,
+        "hold_segments": 0,
+        "programme_frames": 82608335,
+        "end_music_frames": 82992908
+      },
+      "board_service_model-0s": {
+        "first_music_frames": 520760,
+        "hold_frames": 0,
+        "hold_segments": 0,
+        "programme_frames": 82608335,
+        "end_music_frames": 83129095
+      },
+      "board_service_model-1s": {
+        "first_music_frames": 568760,
+        "hold_frames": 0,
+        "hold_segments": 0,
+        "programme_frames": 82608335,
+        "end_music_frames": 83177095
+      },
+      "board_service_model-2s": {
+        "first_music_frames": 616760,
+        "hold_frames": 0,
+        "hold_segments": 0,
+        "programme_frames": 82608335,
+        "end_music_frames": 83225095
+      }
+    }
+  }
+}
