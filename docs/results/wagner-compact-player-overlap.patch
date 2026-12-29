@@ -1,0 +1,35 @@
+--- a/profile.cpp
++++ b/profile.cpp
+@@ -66,6 +66,8 @@
+   }
+ };
+ void verify_policy(const Json &settings) {
++  require(!settings.contains("overlap_verified_pcm") || settings.at("overlap_verified_pcm").is_boolean(),
++          "invalid decode overlap setting");
+   require(settings.at("startup_token_reserve").get<int>()==0 &&
+           settings.at("startup_pcm_lead_frames").get<int>()>=0 &&
+           settings.at("startup_pcm_lead_frames").get<int>()<=96000 &&
+@@ -160,9 +162,12 @@
+       }
+     });
+   }
+-  void demand() {
++  void demand(bool overlap_verified_pcm) {
+     std::unique_lock lock(mutex);
+-    changed.wait(lock,[&]{return error || finished || queue.empty();});
++    // With overlap enabled the producer can work one segment ahead. push()
++    // still waits for the single ready slot and propagates device failures.
++    if (!overlap_verified_pcm)
++      changed.wait(lock,[&]{return error || finished || queue.empty();});
+     if(error) std::rethrow_exception(error);
+     require(!finished,"sink ended before programme");
+   }
+@@ -538,7 +543,7 @@
+     std::vector<float> left(48000), right(48000), denominator(48000);
+     for (size_t segment=0;segment<target_segments;++segment) {
+       double due = decoder_start + double(frames) / rate;
+-      sink.demand();
++      sink.demand(settings.value("overlap_verified_pcm", false));
+       layered::Segment item;
+       size_t queue_at_pop=0;
+       {

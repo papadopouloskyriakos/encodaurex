@@ -126,3 +126,16 @@ The timing comparison below uses the same captured intervals and the same erased
 The measured 144-stripe saved-input replay to the physical HAT had 15.430 s of holds and zero driver underruns at zero startup wait. The new comparison is a software test. It preserves the measured group intervals and one observed erasure position. Tape noise, within-group speed variation, new dropout positions and driver scheduling still require a physical trial. The 544 sample values outside the four-count FP32 tolerance in the earlier hardware replay were measured separately from inserted silence.
 
 The staged compact trial uses a **two-second startup wait**, zero extra token reserve and one PCM slot. Programme pitch and tempo stay at 48 kHz. Reproduce the table with `python3 tools/layered-music/replay_deadlines.py docs/results/wagner-compact-deadlines.csv`. The receipt includes master, payload and decoded WAV hashes. [Machine-readable qualification](results/wagner-compact-qualification.json) · [Segment deadlines](results/wagner-compact-deadlines.csv) · [Regression tests](../tools/layered-music/test_compact_run.py)
+
+## Compact Cubie rehearsal
+
+The first full Cubie rehearsal recovered all 5,255,040 sealed bytes and 1,739 music segments from the compact waveform at 1×. Two A76 cores decoded the verified tokens with FP32. A clocked ALSA null sink recorded every accepted stereo frame. The fixture followed the earlier tape’s measured group intervals and erased group 477. Stripe parity repaired it. All four protected controls checked 20/20 in the fixture.
+
+**The first player inserted 1.180 s of silence.** It used a two-second startup wait, zero extra token reserve and one ready PCM slot. First nonzero PCM arrived 12.158 s after the protected START sample. The sink drained all 82,608,335 programme frames plus 56,640 hold frames. Two waits in Funeral March accounted for every hold.
+
+| Zero-based segment | Accepted silence | Verified tokens available before inference started | Inference duration |
+| ---: | ---: | ---: | ---: |
+| 1539 | 0.010 s | 2.444 s | 0.523 s |
+| 1701 | 1.170 s | 3.601 s | 0.527 s |
+
+The serial player waited for the sink to take its preceding block before starting the next inference. Both late segments already had verified tokens. With the two logged gaps accounted for, all music frames matched the earlier complete Cubie programme. The 544 sample values outside the upstream four-count tolerance occurred in Evening Star. The two waits occurred in Funeral March. [First Cubie rehearsal receipt](results/wagner-compact-serial.json)
