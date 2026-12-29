@@ -33,7 +33,7 @@ One physical TDK B-60 Side A read returned the complete sealed file at 23.43757 
 
 ### Live Tape
 
-**File prototype available. Physical playback remains open.** The [paced WAV receiver](NATIVE-BENCH.md#file-only-prototypes) emits audio before EOF. The target is to read cassette audio continuously in real time through
+**The 40 s physical pilot decoded live to a software clock. Full-side wired playback remains under qualification.** On the Wagner edition, the full offline reconstruction matched the codec reference. A complete clocked replay of the saved ADC signal through the real HAT had 15.920 s of holds and three driver XRUNs. [Side B validation](WAGNER-SIDE-B.md) The [paced WAV receiver](NATIVE-BENCH.md#file-only-prototypes) emits audio before EOF. The target is to read cassette audio continuously in real time through
 demodulation, error correction and reordering, EnCodec decoding and audio output
 while the tape runs. Begin playback without waiting for a full recording or file.
 
@@ -55,8 +55,8 @@ but it cannot guarantee gapless playback.
   error correction, integrity checks and correct audio order.
 - [ ] Test virtual cassette traces first, including dropouts, damaged packets
   and side changes, with live and buffered settings.
-- [ ] Then test actual A733 cassette input with MIC ULTRA+ when available and
-  after the hardware path passes the [initial validation](VALIDATION.md).
+- [x] Test actual A733 cassette input with MIC ULTRA+ on a short live pilot.
+- [ ] Sustain full-side physical wired playback and verify the terminal, continuity and correction margin. [Wagner evidence](WAGNER-SIDE-B.md)
 - [ ] Compare first-audio latency, gaps, underruns and recovery for live and
   buffered playback. Keep hardware measurements separate from virtual results
   and estimates before choosing presets or defaults.

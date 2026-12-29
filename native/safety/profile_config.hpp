@@ -42,7 +42,8 @@ inline Json read_profile(const Path &path) {
                                        "candidate"},
       optional{"reference",   "reference_sha256",   "seconds",
                "alsa_device", "software_alsa_test", "gain",
-               "capture_wav", "buffered",           "engine"};
+               "capture_wav", "buffered",           "engine",
+               "input_standby_seconds"};
   for (auto &key : required)
     check(fields.contains(key), "missing required field " + key);
   for (auto &key : fields)
@@ -53,6 +54,11 @@ inline Json read_profile(const Path &path) {
         "reference release");
   bool validation = config.at("mode") == "validation30";
   check(validation || config.at("mode") == "playback", "invalid playback mode");
+  if (config.contains("input_standby_seconds")) {
+    auto &wait = config.at("input_standby_seconds");
+    check(!validation && wait.is_number_integer() && wait >= 1 && wait <= 300,
+          "invalid guarded input standby");
+  }
   if (!config.contains("seconds"))
     config["seconds"] = 1800;
   check(config["seconds"].is_number_integer() && config["seconds"] >= 1 &&

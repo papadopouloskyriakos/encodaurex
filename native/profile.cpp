@@ -1,3 +1,4 @@
+#include "alsa_write_pump.hpp"
 #include "container.hpp"
 #include "decode_api.hpp"
 #include <alsa/asoundlib.h>
@@ -85,7 +86,30 @@ struct Device {
   snd_pcm_t *pcm = nullptr;
   bool wide = false;
   double gain = .1;
-  size_t frames = 0;
+  size_t frames = 0, xruns = 0, resets = 0;
+  const unsigned char *chunk = nullptr;
+  Path stop;
+  double seconds() const { return now(); }
+  bool stopping() const { return std::filesystem::exists(stop); }
+  bool disconnected() const { return snd_pcm_state(pcm) == SND_PCM_STATE_DISCONNECTED; }
+  int wait(int milliseconds) { return snd_pcm_wait(pcm, milliseconds); }
+  int drop() { return snd_pcm_drop(pcm); }
+  int prepare() { return snd_pcm_prepare(pcm); }
+  int resume() { return snd_pcm_resume(pcm); }
+  void pause() { std::this_thread::sleep_for(std::chrono::milliseconds(10)); }
+  void event(std::string_view event, size_t offset) {
+    if (event == "hardware_xrun") ++xruns;
+    else if (event == "no_forward_progress" || event == "suspend_prepare") ++resets;
+    std::cerr << "ALSA " << event << " accepted=" << frames << " chunk_offset=" << offset
+              << " state=" << snd_pcm_state_name(snd_pcm_state(pcm)) << '\n';
+  }
+  [[noreturn]] void fail(const char *operation, long rc) {
+    throw Error(std::string("ALSA ") + operation + ": " + snd_strerror(rc));
+  }
+  void check(const char *operation, int rc) { if (rc < 0) fail(operation, rc); }
+  long write(size_t offset, size_t count) {
+    return snd_pcm_writei(pcm, chunk + offset * (wide ? 8 : 4), count);
+  }
   void open(const std::string &name, double factor, bool software) {
     require((name == "null" && software) ||
                 std::regex_match(name, std::regex("hw:[A-Za-z0-9_]+,[0-9]+")),
@@ -103,31 +127,24 @@ struct Device {
         pcm, wide ? SND_PCM_FORMAT_S32_LE : SND_PCM_FORMAT_S16_LE,
         SND_PCM_ACCESS_RW_INTERLEAVED, 2, rate, 0, 100000));
   }
-  void write(const int16_t *input, size_t count) {
-    if (!pcm)
+  template<class Record> void send(const int16_t *input, size_t count, Record record) {
+    if (!pcm) {
+      record(input, count);
       return;
+    }
+    require(count <= 480, "oversized ALSA chunk");
     std::array<int32_t, 960> out32;
     std::array<int16_t, 960> out16;
     for (size_t idx = 0; idx < count * 2; idx++) {
       out16[idx] = lrint(input[idx] * gain);
       out32[idx] = int32_t(out16[idx]) * 65536;
     }
-    size_t done = 0;
-    double deadline = now() + 2;
-    while (done < count) {
-      require(now() < deadline, "ALSA write timeout");
-      const void *data =
-          wide ? static_cast<const void *>(out32.data() + done * 2)
-               : static_cast<const void *>(out16.data() + done * 2);
-      auto wrote = snd_pcm_writei(pcm, data, count - done);
-      if (wrote == -EAGAIN || wrote == 0) {
-        alsa(snd_pcm_wait(pcm, 50));
-        continue;
-      }
-      alsa(wrote);
-      done += wrote;
-    }
-    frames += count;
+    chunk = reinterpret_cast<const unsigned char *>(wide ? static_cast<const void *>(out32.data())
+                                                         : static_cast<const void *>(out16.data()));
+    ea::playback::write_frames(*this, count, [&](size_t first, size_t accepted) {
+      frames += accepted;
+      record(input + 2 * first, accepted);
+    });
   }
   void close() {
     if (!pcm)
@@ -370,6 +387,7 @@ int worker(const Json &config, const Path &out) {
   };
   infer(music.frames.front());
   Device device;
+  device.stop = stop;
   if (hardware)
     device.open(path("alsa_device"), config.value("gain", .1),
                 config.value("software_alsa_test", false));
@@ -386,10 +404,11 @@ int worker(const Json &config, const Path &out) {
   beat("playback");
   Sink sink(origin + reserve, buffered ? 3 : 2,
             [&](const int16_t *pcm, size_t count) {
-              stream.append(pcm, count * 4);
-              if (wav)
-                wav->pcm(pcm, count);
-              device.write(pcm, count);
+              device.send(pcm, count, [&](const int16_t *accepted, size_t n) {
+                stream.append(accepted, n * 4);
+                if (wav)
+                  wav->pcm(accepted, n);
+              });
             });
   std::vector<float> weights(music.frames.front().tokens * 320);
   for (size_t idx = 0; idx < weights.size(); idx++)
@@ -458,7 +477,7 @@ int worker(const Json &config, const Path &out) {
     wav->finish();
   require(sink.frames == frames, "sink frame count differs");
   Json result = {{"engine", "native VIPLite DFP13"},
-                 {"status", misses || sink.underruns ? "DEGRADED" : "COMPLETE"},
+                 {"status", misses || sink.underruns || device.xruns || device.resets ? "DEGRADED" : "COMPLETE"},
                  {"frames", frames},
                  {"cycles", cycles},
                  {"blocks", blocks},
@@ -475,7 +494,8 @@ int worker(const Json &config, const Path &out) {
   if (hardware)
     result["alsa"] = {{"device", path("alsa_device")},
                       {"frames", device.frames},
-                      {"xruns", 0},
+                      {"xruns", device.xruns},
+                      {"resets", device.resets},
                       {"suspends", 0},
                       {"closed", true},
                       {"drained", true}};
