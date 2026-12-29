@@ -28,6 +28,8 @@ A later 1× replay of the same saved tape input used memory-mapped ALSA output. 
 
 A new 28:52 recording master carries the same programme in 140 stripes. A host decoder recovered every music segment and both protected END copies from two test waveforms. On a waveform timed from the previous tape, it also repaired a deliberately erased group. With the same two-second startup wait, the sample-clock comparison gives 13.29 seconds of holds for the recorded layout and zero for the compact layout. [Compact master and timing comparison](docs/WAGNER-SIDE-B.md#compact-master-qualification)
 
+With a two-second startup wait, the Cubie delivered all 1,739 segments to its clocked software sink at original pitch with **zero inserted hold frames**. First nonzero PCM arrived 11.997 s after the first protected START sample. The synthetic waveform used measured tape timing and one erased group. [Compact Cubie rehearsal](docs/WAGNER-SIDE-B.md#compact-cubie-rehearsal)
+
 [20 s original Ride](https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/ride-32-52-original.wav) · [20 s physical live Ride](https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/ride-32-52-physical-live.wav) · [Full stereo downloads](https://github.com/papadopouloskyriakos/encodaurex/releases/tag/wagner-side-b-2026-12-29) · [Wagner results and timeline](docs/WAGNER-SIDE-B.md) · [Tracklist and recording credits, including Musopen and Philip Milman](docs/wagner-tracklist.md)
 
 [Side A results and timeline](docs/TDK-FULL-SIDE.md) · [Validation plan](docs/VALIDATION.md) · [Live Tape goals](docs/CHARTER.md#live-tape) · [C++ migration ledger](docs/CPP-PORT.md) · [Brand kit](docs/brand/README.md)

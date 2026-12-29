@@ -1,0 +1,115 @@
+--- a/profile.cpp
++++ b/profile.cpp
+@@ -68,6 +68,12 @@
+ void verify_policy(const Json &settings) {
+   require(!settings.contains("overlap_verified_pcm") || settings.at("overlap_verified_pcm").is_boolean(),
+           "invalid decode overlap setting");
++  if (settings.contains("ram_witnesses")) {
++    require(settings.at("ram_witnesses").is_boolean(), "invalid RAM witness setting");
++    require(!settings.at("ram_witnesses").get<bool>() ||
++            (settings.value("file_fed", false) && !settings.at("physical").get<bool>()),
++            "optional RAM witnesses require a silent file rehearsal");
++  }
+   require(settings.at("startup_token_reserve").get<int>()==0 &&
+           settings.at("startup_pcm_lead_frames").get<int>()>=0 &&
+           settings.at("startup_pcm_lead_frames").get<int>()<=96000 &&
+@@ -87,12 +93,12 @@
+   std::atomic<size_t> written{0}, programme_written{0};
+   double gap = 0;
+   std::thread thread;
+-  Sink(size_t slots, size_t target, bool hardware, double startup_wait, const Path &out, Device &device,
++  Sink(size_t slots, size_t target, bool hardware, bool dedicated_service, double startup_wait, const Path &out, Device &device,
+        const std::function<void(const int16_t *, size_t, bool, size_t)> &write)
+       : capacity(slots) {
+-    thread = std::thread([this,write,target,hardware,startup_wait,out,&device] {
++    thread = std::thread([this,write,target,hardware,dedicated_service,startup_wait,out,&device] {
+       try {
+-        if(hardware) {
++        if(dedicated_service) {
+           cpu_set_t chosen,actual;
+           CPU_ZERO(&chosen); CPU_SET(5,&chosen);
+           require(sched_setaffinity(0,sizeof(chosen),&chosen)==0 &&
+@@ -148,7 +154,7 @@
+         // Final stripe verification can finish after the last programme block.
+         // Drain the DMA ring here, before any scheduling report or receiver join.
+         device.close();
+-        if(hardware) {
++        if(dedicated_service) {
+           std::ifstream stat("/proc/thread-self/schedstat");
+           uint64_t running=0,waiting=0,slices=0;
+           if(stat>>running>>waiting>>slices)
+@@ -278,8 +284,11 @@
+   const auto request=Json::parse(load(trial/(epoch+".request.json"),4096));
+   require(request.at("edition")==mix::edition && request.at("epoch")==epoch,
+           "wrong playback generation");
+-  const Path runtime_evidence=physical ? Path(request.at("tee_spool").get<std::string>()) : out;
+-  if(physical) {
++  // A silent rehearsal can exercise the wired path's bounded witness spool
++  // and service core while keeping its software clock and ALSA null device.
++  const bool spooled=physical || settings.value("ram_witnesses",false);
++  const Path runtime_evidence=spooled ? Path(request.at("tee_spool").get<std::string>()) : out;
++  if(spooled) {
+     const Path &spool=runtime_evidence;
+     require(spool.parent_path()=="/dev/shm" && spool.filename().string().starts_with("encodaurex-tee-") &&
+             std::filesystem::is_directory(spool) && std::filesystem::canonical(spool)==spool,
+@@ -421,7 +430,7 @@
+     require(device.injection=="timeout" || device.injection=="xrun" || device.injection=="fatal","unknown injected error");
+     device.soft_fixture=true;
+   }
+-  device.evidence(out,physical?Path(request.at("tee_spool").get<std::string>()):Path{});
++  device.evidence(out,spooled?Path(request.at("tee_spool").get<std::string>()):Path{});
+   double last_pcm_write=0;
+   long first_capture_frames=-1,last_capture_frames=-1;
+   auto capture_frames=[&] {return std::filesystem::exists(capture)?(long(std::filesystem::file_size(capture))-44L)/8L:-1L;};
+@@ -521,7 +530,7 @@
+     log_file(runtime_evidence/"output-admission.json", Json{{"claim_begin",claim_begin},
+              {"claim_visible",claim_visible},{"ticket_validated",authenticated},{"device_open",decoder_start}});
+   std::ofstream accepted_holds(out/"accepted-holds.jsonl");
+-  Sink sink(settings.at("ready_pcm_slots").get<size_t>(),target_frames,physical,reserve,runtime_evidence,device,
++  Sink sink(settings.at("ready_pcm_slots").get<size_t>(),target_frames,physical,spooled,reserve,runtime_evidence,device,
+             [&](const int16_t *pcm, size_t count, bool hold, size_t at_programme) {
+               if(first_pcm_write==0) {
+                 first_pcm_write=now();first_capture_frames=capture_frames();
+@@ -639,7 +648,7 @@
+   // Once hardware has drained, wrap exactly the accepted samples, including any holds.
+   std::unique_ptr<Output> wav_out;
+   std::unique_ptr<Writer> wav;
+-  if(!physical) {
++  if(!spooled) {
+     wav_out=std::make_unique<Output>(out/"playback.wav");
+     wav=std::make_unique<Writer>(*wav_out);
+   }
+--- a/epochs.py
++++ b/epochs.py
+@@ -184,7 +184,8 @@
+                     raise RuntimeError("no newly checked group after output failure")
+                 time.sleep(.08)
+         spec=dict(edition=edition,epoch=epoch,after_group=previous,token=secrets.token_hex(16))
+-        spool=spool_for_hardware() if read(trial/"worker-settings.json")["physical"] else None
++        policy=read(trial/"worker-settings.json")
++        spool=spool_for_hardware() if policy["physical"] or policy.get("ram_witnesses",False) else None
+         if spool: spec["tee_spool"]=str(spool)
+         if gen==0 and (trial/"fixture-injection.json").exists():
+             cfg=read(trial/"file-profile.json")
+--- a/file-replay.py
++++ b/file-replay.py
+@@ -20,7 +20,10 @@
+     parser.add_argument("--silent-input",type=Path,help="Full clocked file trial through ALSA null")
+     parser.add_argument("--startup-wait-frames",type=int,default=0)
+     parser.add_argument("--overlap-verified-pcm", action="store_true")
++    parser.add_argument("--ram-witnesses",action="store_true",help="use the wired path's RAM witnesses and service core in a full silent trial")
+     args=parser.parse_args()
++    if args.ram_witnesses and not (args.silent_input and args.kind=="full"):
++        parser.error("RAM-witness comparison requires a full silent input")
+     root=Path(__file__).resolve().parent
+     kit=root/"kit"
+     old=Path((root/"archived-stage").read_text().strip())
+@@ -52,7 +55,7 @@
+     put(trial/"file-profile.json",cfg)
+     put(trial/"worker-settings.json",dict(physical=hardware,file_fed=True,intra_op_threads=2,
+                                         startup_token_reserve=0,startup_pcm_lead_frames=args.startup_wait_frames,
+-                                        token_queue_slots=1,ready_pcm_slots=1,overlap_verified_pcm=args.overlap_verified_pcm,
++                                        token_queue_slots=1,ready_pcm_slots=1,overlap_verified_pcm=args.overlap_verified_pcm,ram_witnesses=args.ram_witnesses,
+                                         interruption_window=pause,disconnect_fixture=args.kind=="fatal"))
+     if args.kind in ("timeout","fatal","xrun"):
+         put(trial/"fixture-injection.json",dict(inject=args.kind,inject_at=96017))
