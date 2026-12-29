@@ -47,6 +47,9 @@ Of 14,535 payload source rows, 14,387 decoded directly and 148 came from outer p
 | 24 December | A lower-band C60 diagnostic recovered a complete 4,097-byte file from tape. |
 | 28 December | Earlier TDK music tests recovered sealed codec files from saved reads. A separate 90-second paired screen recovered 12/12 revised S16 payload groups and 75,072 exact bytes, with one outer repair. Its worst partition changed 16 bytes against the four-byte limit. |
 | 28–29 December | One 30-minute S16 master and one physical Side A read yielded the complete file reported above. |
+| 29 December | A 40 s Wagner programme decoded live on the Cubie. A subsequent full Side B carried 28:41 of music. Both full-side reads recovered the sealed transport offline and missed both protected END copies. The full, clocked replay from saved ADC to real HAT delivered all segments with holds and three device XRUNs. |
+
+[Wagner Side B timeline, listening files and grades](WAGNER-SIDE-B.md)
 
 ## Next experiments
 

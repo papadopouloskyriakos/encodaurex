@@ -11,7 +11,11 @@ you turn the cassette over.
 
 > **23.43757 kb/s of verified user data from one physical cassette side.** One write and one playback of TDK B-60 Side A on 28–29 December 2026 yielded **5,348,880 ordered bytes**. The experimental receiver decoded the saved stereo recording offline. The file matched its pre-recording SHA-256. The frozen receiver recovered 4,827,424 bytes, and the four-byte correction-margin target remains unmet.
 
-[Full-side results and timeline](docs/TDK-FULL-SIDE.md) · [Validation plan](docs/VALIDATION.md) · [Live Tape goals](docs/CHARTER.md#live-tape) · [C++ migration ledger](docs/CPP-PORT.md) · [Brand kit](docs/brand/README.md)
+**Listen to Wagner from a real cassette.** The 29 December Side B read recovered all 1,739 three-layer music segments from a 28:41 programme. The short A/B compares the encoder input with music decoded on the Cubie while the AUREX played. The complete offline reconstruction and a separate clocked replay to the physical headphone device are also available. That full replay drained with 15.920 s of software holds and three device underruns. The uninterrupted zero-reserve physical headphone attempt stopped after about 80 s. Both protected END copies on this edition remain unverified.
+
+[20 s original Ride](https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/ride-32-52-original.wav) · [20 s physical live Ride](https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/ride-32-52-physical-live.wav) · [Full stereo downloads](https://github.com/papadopouloskyriakos/encodaurex/releases/tag/wagner-side-b-2026-12-29) · [Wagner results and timeline](docs/WAGNER-SIDE-B.md) · [Tracklist and recording credits, including Musopen and Philip Milman](docs/wagner-tracklist.md)
+
+[Side A results and timeline](docs/TDK-FULL-SIDE.md) · [Validation plan](docs/VALIDATION.md) · [Live Tape goals](docs/CHARTER.md#live-tape) · [C++ migration ledger](docs/CPP-PORT.md) · [Brand kit](docs/brand/README.md)
 
 ## Current status
 
@@ -36,7 +40,7 @@ stereo measurements and a tab-local journal for comparing trial reports.
 See the [native tape bench and first C60 procedure](docs/NATIVE-BENCH.md). The [earlier shutdown
 note](docs/HARDWARE-2026-12-20.md) records the original incident.
 
-The latest [bounded playback profile](docs/PLAYBACK.md) uses real EnCodec at
+The deployed 6 kb/s [bounded playback profile](docs/PLAYBACK.md) uses real EnCodec at
 6 kbit/s and 48 kHz stereo. A76 cores run the CPU front end and short tails.
 VIPLite runs the INT16 DFP13 decoder suffix on the A733 NPU. A temporary
 1014 MHz A76 cap, DRAM demand scaling, an independent guard and a bounded
@@ -56,8 +60,7 @@ owner-only web bench is a separate loopback service with optional
 
 These are separate software, synthetic-capture and board measurements. They do
 not establish continuous cassette capture, listening quality or gapless tape
-playback. Models, vendor runtimes and private test media are not distributed
-in this repository.
+playback. The Wagner release distributes licensed programme audio. Model weights, vendor runtimes and raw capture files remain outside the release.
 
 | Start here | Guide |
 | --- | --- |

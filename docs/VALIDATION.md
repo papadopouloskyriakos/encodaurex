@@ -2,6 +2,8 @@
 
 The 28–29 December 2026 TDK B-60 Side A read verified all 5,348,880 ordered bytes offline. The original receiver grade, correction-margin miss, rate denominators and repeat criteria are in the [full-side test report](TDK-FULL-SIDE.md).
 
+The [Wagner report](WAGNER-SIDE-B.md) separates the 40 s physical live pilot, the failed full-side physical headphone attempts, exact offline token recovery and the full clocked saved-input / real-HAT replay. Preserve the frozen four-count PCM tolerance, protected END check and zero-unforced-XRUN gate independently of content completeness. [Measurements and hashes](results/wagner-side-b.json) · [Tracklist](wagner-tracklist.md)
+
 ## Software checks
 
 Run `python3 -m unittest discover -s tests -v` from the repository root.

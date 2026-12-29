@@ -1,0 +1,350 @@
+{
+  "edition": 1157797849,
+  "both_start_checked": true,
+  "protected_END_groups": [],
+  "data": {
+    "missing_rows": 0,
+    "music_rows": 11178,
+    "segments": 1739,
+    "stripe_repairs": 1,
+    "transport": {
+      "ordered_bytes": 5405184,
+      "sha256": "b5f320d56e7fd5ebd0ae8200c07d01badd6555169373fccda8b55b4aadec2511",
+      "reconstructed": [
+        477
+      ],
+      "seal_match": true
+    }
+  },
+  "programme_frames": 82608335,
+  "accepted_frames": 83372495,
+  "hold_episodes": 22,
+  "hold_frames": 764160,
+  "hold_intervals": [
+    [
+      6272640,
+      6281760,
+      6272640
+    ],
+    [
+      7992480,
+      8001120,
+      7983360
+    ],
+    [
+      9379200,
+      9394560,
+      9361440
+    ],
+    [
+      9727200,
+      9735840,
+      9694080
+    ],
+    [
+      9878400,
+      10035840,
+      9836640
+    ],
+    [
+      23674080,
+      23695680,
+      23474880
+    ],
+    [
+      24265920,
+      24297600,
+      24045120
+    ],
+    [
+      27196320,
+      27217920,
+      26943840
+    ],
+    [
+      27312960,
+      27345120,
+      27038880
+    ],
+    [
+      39272640,
+      39275520,
+      38966400
+    ],
+    [
+      41128800,
+      41138880,
+      40819680
+    ],
+    [
+      42184320,
+      42187680,
+      41865120
+    ],
+    [
+      42757920,
+      42766080,
+      42435360
+    ],
+    [
+      42956160,
+      42961920,
+      42625440
+    ],
+    [
+      43342080,
+      43363680,
+      43005600
+    ],
+    [
+      44599200,
+      44607840,
+      44241120
+    ],
+    [
+      45083040,
+      45087840,
+      44716320
+    ],
+    [
+      45658080,
+      45660960,
+      45286560
+    ],
+    [
+      45803520,
+      46148640,
+      45429120
+    ],
+    [
+      76989120,
+      77003520,
+      76269600
+    ],
+    [
+      79284480,
+      79311360,
+      78550560
+    ],
+    [
+      82780320,
+      82783680,
+      82019520
+    ]
+  ],
+  "concealed_segments": 0,
+  "unforced_hardware_xruns": 3,
+  "complete_and_drained": true,
+  "device_continuity_pass": false,
+  "synthetic_fixed_deadline_misses": 1704,
+  "start_to_first_nonzero_accept_s": 10.975613166330731,
+  "upstream_pcm_tolerance_pass": false,
+  "upstream_peak_limit_counts": 4,
+  "pcm_vs_upstream": {
+    "values": 165216670,
+    "exact": 155483657,
+    "peak_difference_counts": 15,
+    "snr_dB": 83.49629766331819,
+    "values_outside_4": 544,
+    "segments_outside_4": [
+      726,
+      825
+    ]
+  },
+  "program_track_offsets": [
+    {
+      "track": "mastersingers",
+      "programme": [
+        0,
+        33415837
+      ],
+      "accepted_output": [
+        0,
+        33722077
+      ],
+      "error_max_count": 2
+    },
+    {
+      "track": "evening-star",
+      "programme": [
+        33463837,
+        45588833
+      ],
+      "accepted_output": [
+        33770077,
+        46308353
+      ],
+      "error_max_count": 15
+    },
+    {
+      "track": "ride",
+      "programme": [
+        45636833,
+        52339378
+      ],
+      "accepted_output": [
+        46356353,
+        53058898
+      ],
+      "error_max_count": 2
+    },
+    {
+      "track": "funeral",
+      "programme": [
+        52387378,
+        82608335
+      ],
+      "accepted_output": [
+        53106898,
+        83372495
+      ],
+      "error_max_count": 2
+    }
+  ],
+  "hold_columns": [
+    "accepted_first_frame",
+    "accepted_end_exclusive",
+    "programme_frame_held"
+  ],
+  "basis": "At 1x the saved physical ADC signal drove the staged S16 receiver, CPU FP32 decoder and physical HAT. Pre-gain WAV follows frames positively accepted by ALSA. Acoustic duration of hardware XRUNs is unknown.",
+  "nominal_deadline_basis": "Fixed source-ordinal deadlines include the accumulated media supply delay. Counts measure a different clock from actual driver XRUNs.",
+  "physical_zero_reserve": {
+    "pre_gain_frames": 3824160,
+    "pre_gain_programme_frames": 3804000,
+    "hold_frames": 20160,
+    "post_gain_accepted_frames": 3824400,
+    "unforced_output_xruns": 6,
+    "output_drained": false,
+    "capture_frames": 92508176,
+    "capture_xruns": 0,
+    "checked_last_groups": [
+      864,
+      865
+    ],
+    "protected_END_groups": []
+  },
+  "audio": {
+    "wagner-side-b-original-48k.wav": {
+      "sha256": "5a5a05b29422f52e15f51008662a7a6cbf608c698565f42c11be0075d8a6c006",
+      "bytes": 330433384,
+      "frames": 82608335,
+      "channels": 2,
+      "bits": 16,
+      "sample_rate": 48000
+    },
+    "wagner-offline-tape-reconstruction.wav": {
+      "sha256": "9ae38925541741b93f9cf4f834d74cde702ae5011bc00a4d4c950b9531a0b449",
+      "bytes": 330433384,
+      "frames": 82608335,
+      "channels": 2,
+      "bits": 16,
+      "sample_rate": 48000
+    },
+    "wagner-clocked-tape-replay-pregain.wav": {
+      "sha256": "e15d82760dced6914af7a3d8ce5f2db6436aa3ba20c8f3af39e25dfaf3c193d8",
+      "bytes": 333490024,
+      "frames": 83372495,
+      "channels": 2,
+      "bits": 16,
+      "sample_rate": 48000
+    },
+    "wagner-physical-live-partial-80s.wav": {
+      "sha256": "a2c8e164be571b952fe87f3c006e2c27ba05b70f3f121ffa4cbba360f25ae75f",
+      "bytes": 15296684,
+      "frames": 3824160,
+      "channels": 2,
+      "bits": 16,
+      "sample_rate": 48000
+    },
+    "ride-32-52-physical-live.wav": {
+      "sha256": "64517a6919948680512657fc7cf3b717a0e4ddf358fbad140b827455330ad2e5",
+      "bytes": 3840044,
+      "frames": 960000,
+      "channels": 2,
+      "bits": 16,
+      "sample_rate": 48000
+    },
+    "ride-32-52-original.wav": {
+      "sha256": "a56872c1300796e7c9eb58d358322b80802222397b90b57f721c4346616ddf6c",
+      "bytes": 3840044,
+      "frames": 960000,
+      "channels": 2,
+      "bits": 16,
+      "sample_rate": 48000
+    },
+    "wagner-physical-live-interrupted.wav": {
+      "sha256": "8842e1b23c3650ff643ea0f50b6dd77a8b9b0e95facb2b29d23da9197bfcb840",
+      "bytes": 224518144,
+      "frames": 56129525,
+      "channels": 2,
+      "bits": 16,
+      "sample_rate": 48000
+    }
+  },
+  "tracks": [
+    {
+      "key": "mastersingers",
+      "title": "Die Meistersinger von Nürnberg — Prelude to Act I",
+      "artist": "Musopen release; ensemble and conductor uncredited by the release page",
+      "license": "Public domain; Wikimedia VRT permission 2008012110017088",
+      "source": "https://commons.wikimedia.org/wiki/File:Richard_Wagner_-_die_meistersinger_von_nurnberg_-_overture.ogg",
+      "media": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Richard_Wagner_-_die_meistersinger_von_nurnberg_-_overture.ogg",
+      "programme_first_frame": 0,
+      "frames": 33415837,
+      "source_start_s": 0,
+      "duration_s": 696.1632708333333,
+      "pcm_sha256": "d9cfa925a77586dcb1849855ccfa546c256638d4407012572e674fd5aa208016",
+      "source_sha256": "0a4ee4c6e2b097b722e5b05255ff5df89bd112c291e843b7b726a540e7957d47",
+      "programme_end_frame_exclusive": 33415837
+    },
+    {
+      "key": "evening-star",
+      "title": "Tannhäuser — O du, mein holder Abendstern",
+      "artist": "Charles W. Clark, baritone; source credited to Juan Pablo Vial",
+      "license": "Public domain per Commons rights statement",
+      "source": "https://commons.wikimedia.org/wiki/File:O_Star_of_Eve_(Tannhauser).ogg",
+      "media": "https://upload.wikimedia.org/wikipedia/commons/b/b4/O_Star_of_Eve_%28Tannhauser%29.ogg",
+      "programme_first_frame": 33463837,
+      "frames": 12124996,
+      "source_start_s": 0,
+      "duration_s": 252.60408333333334,
+      "pcm_sha256": "3536f6fb03833a13c9310e01750bc192b3285cef1e78339022101dd50bb95892",
+      "source_sha256": "c44b52f7fd265bb07b1bd796ba2401473b1eb0de3c02208c7734ea4cfe9354a1",
+      "programme_end_frame_exclusive": 45588833,
+      "recording_notes": "The Columbia A-5610 album and 1913 date are embedded in the source audio."
+    },
+    {
+      "key": "ride",
+      "title": "Die Walküre — Ride of the Valkyries",
+      "artist": "Philip Milman, funded by Ludwig and Schlatt",
+      "license": "Creative Commons Attribution 3.0 Unported",
+      "source": "https://commons.wikimedia.org/wiki/File:Ride_of_the_Valkyries.ogg",
+      "media": "https://pmmusic.pro/wp-content/uploads/2023/09/Ride-of-the-Valkyries-PM-Music.wav",
+      "programme_first_frame": 45636833,
+      "frames": 6702545,
+      "source_start_s": 0,
+      "duration_s": 139.63635416666668,
+      "pcm_sha256": "dde297f655ae2142bbb1d6066bf3668ff67a6612a26ac064b5b7364e84250446",
+      "source_sha256": "14c81cb9f4e733aff6ec510e5794c37823093994b77186739be0d00857f074bc",
+      "programme_end_frame_exclusive": 52339378,
+      "license_url": "https://creativecommons.org/licenses/by/3.0/"
+    },
+    {
+      "key": "funeral",
+      "title": "Götterdämmerung — Siegfried’s Funeral March and Finale",
+      "artist": "United States Marine Band, December 1981. Transcriptions by Howard Bowlin and John Bourgeois",
+      "license": "Public domain; US Marine Band official-duty recording",
+      "source": "https://commons.wikimedia.org/wiki/File:Siegfrieds_funeral_march_and_finale.ogg",
+      "media": "https://upload.wikimedia.org/wikipedia/commons/7/7d/Siegfrieds_funeral_march_and_finale.ogg",
+      "programme_first_frame": 52387378,
+      "frames": 30220957,
+      "source_start_s": 0,
+      "duration_s": 629.6032708333333,
+      "pcm_sha256": "8a468f2115464e62dc5f4b551e902b2375aa09ceaeeafc79b1964fb4ab2f9d97",
+      "source_sha256": "68124de4da401be0e07b2e2d637347e1a981b5cafa6ead74b5cd43f6becc6e41",
+      "programme_end_frame_exclusive": 82608335,
+      "recording_notes": "Music of Richard Wagner, track 5. Colonel John R. Bourgeois, December 1981."
+    }
+  ],
+  "programme_edits": "Complete recordings, resampled to 48 kHz stereo PCM16 at source gain. One second of digital silence between selections."
+}
