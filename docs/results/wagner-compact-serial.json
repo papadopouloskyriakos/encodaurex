@@ -1,0 +1,140 @@
+{
+  "edition": 1610679515,
+  "scope": "Full 1x synthetic waveform replay on physical Cubie to ALSA null",
+  "engine": "ONNX Runtime CPU FP32",
+  "a76_masks": [
+    "6-7",
+    "6-7",
+    "6-7"
+  ],
+  "frames_fed": 83737212,
+  "feeder_elapsed_s": 1744.5257522499887,
+  "rx_groups_checked": 843,
+  "rows": 11178,
+  "segments": 1739,
+  "sealed_transport_verified": true,
+  "transport_sha256": "3d3b2caf99c26fe459e05799cab9cfbe8c9708b16c5665abc0fad16879585763",
+  "tokens_exact": true,
+  "repaired_groups": [
+    477
+  ],
+  "protected_ends": [
+    842,
+    843
+  ],
+  "end_checked_rows": [
+    20,
+    20
+  ],
+  "protected_starts": [
+    0,
+    1
+  ],
+  "programme_frames": 82608335,
+  "hold_frames": 56640,
+  "overlap_verified_pcm": false,
+  "hold_episodes": 2,
+  "concealed": 0,
+  "driver_evaluation": "ALSA null; no physical driver progression tested",
+  "sink": "null",
+  "alsa_faults": [],
+  "board_programme_matches_baseline": true,
+  "pcm": {
+    "programme_sha256": "eef87762c333d9cc801044428c5a2097eee666bfcd6c5ea2d9a844edc767fd25",
+    "frames": 82608335,
+    "accepted_frames": 82664975,
+    "quarter_gain_pair_exact": true,
+    "outside_four": 544,
+    "max_abs_counts": 15,
+    "differing_values": 9733013,
+    "compared_values": 165216670,
+    "outside_four_by_segment": {
+      "726": 539,
+      "825": 5
+    },
+    "affected_tracks": [
+      "evening-star"
+    ],
+    "snr_db": 83.49629766331819
+  },
+  "token_reserve": 0,
+  "startup_wait_frames": 96000,
+  "start_frame": 822693,
+  "start_to_tokens_s": 9.529330254998058,
+  "start_to_nonzero_s": 12.157607353001367,
+  "arm_to_nonzero_s": 29.354371584006003,
+  "profile": "DEGRADED",
+  "guard": "FAILED",
+  "thermal_equilibrium": false,
+  "peak_sensors": {
+    "thermal_zone0/cpul_thermal_zone": 65.1,
+    "thermal_zone1/ddr_thermal_zone": 62.0,
+    "thermal_zone2/npu_thermal_zone": 61.07,
+    "thermal_zone3/cpub_thermal_zone": 65.224,
+    "thermal_zone4/gpu_thermal_zone": 62.186,
+    "thermal_zone5/cpul_idle_zone": 65.1,
+    "thermal_zone6/cpub_idle_zone": 65.224,
+    "thermal_zone7/skin_zone": 37.044000000000004
+  },
+  "rollback_verified": true,
+  "silent_board_drained": true,
+  "posted_ends_frames": [
+    82200663,
+    82297212
+  ],
+  "trace_tail_s": 30.0,
+  "first_compute_s": 0.5545729440054856,
+  "first_enqueue_to_nonzero_s": 2.0009162560018012,
+  "model_warm_before_start_s": 3.913507067001774,
+  "model_load_s": 3.8598917549970793,
+  "model_warm_s": 0.7525757810071809,
+  "first_nonzero_to_drained_s": 1722.1867138660018,
+  "sink_drain_frames": 82664975,
+  "hold_frames_by_track": {
+    "funeral": 56640
+  },
+  "track_start_programme_frames": {
+    "mastersingers": 0,
+    "evening-star": 33463837,
+    "ride": 45636833,
+    "funeral": 52387378
+  },
+  "nominal_programme_s": 1721.0069791666667,
+  "nominal_deadline_misses": 1738,
+  "queue_high_tokens": 1,
+  "queue_high_pcm": 1,
+  "minimum_nominal_enqueue_slack_s": -1.729017774006934,
+  "minimum_enqueue_lead_from_started_music_clock_s": -1.1706902750011068,
+  "minimum_enqueue_lead_segment": 1701,
+  "sink_inference_wall_sum_s": 1006.2113079832925,
+  "sink_reported_xruns": 0,
+  "output_generations": [
+    "run"
+  ],
+  "max_thermal_sample_gap_s": 2.040175318994443,
+  "guard_returncode": 2,
+  "receiver_sha256": "6f2978c12950e55613adc322bc2cc6aff35e7a9612d409cb3526aa3ed7e4cdc4",
+  "player_sha256": "63a202b63c7aef7e36b0fd7998ad72a416e494b3f41efece592ce09db1f850cf",
+  "continuity_pass": false,
+  "hold_detail": [
+    {
+      "segment": 1539,
+      "programme_frame": 73133280,
+      "hold_frames": 480,
+      "hold_ticks": 1,
+      "checked_tokens_ready_before_inference_s": 2.443928610999137,
+      "previous_enqueue_to_inference_start_s": 0.7897673700063024,
+      "native_inference_s": 0.522766184003558
+    },
+    {
+      "segment": 1701,
+      "programme_frame": 80831520,
+      "hold_frames": 56160,
+      "hold_ticks": 117,
+      "checked_tokens_ready_before_inference_s": 3.6008545820077416,
+      "previous_enqueue_to_inference_start_s": 2.0750006200105418,
+      "native_inference_s": 0.5265461429953575
+    }
+  ],
+  "fixture_wav_sha256": "4a212bf7d08e7ee04c37001c3e9d12d4f5872bc6b06bdfb5dbab89b262e503f9"
+}

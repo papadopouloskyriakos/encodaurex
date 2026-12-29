@@ -126,3 +126,41 @@ The timing comparison below uses the same captured intervals and the same erased
 The measured 144-stripe saved-input replay to the physical HAT had 15.430 s of holds and zero driver underruns at zero startup wait. The new comparison is a software test. It preserves the measured group intervals and one observed erasure position. Tape noise, within-group speed variation, new dropout positions and driver scheduling still require a physical trial. The 544 sample values outside the four-count FP32 tolerance in the earlier hardware replay were measured separately from inserted silence.
 
 The staged compact trial uses a **two-second startup wait**, zero extra token reserve and one PCM slot. Programme pitch and tempo stay at 48 kHz. Reproduce the table with `python3 tools/layered-music/replay_deadlines.py docs/results/wagner-compact-deadlines.csv`. The receipt includes master, payload and decoded WAV hashes. [Machine-readable qualification](results/wagner-compact-qualification.json) · [Segment deadlines](results/wagner-compact-deadlines.csv) · [Regression tests](../tools/layered-music/test_compact_run.py)
+
+## Compact Cubie rehearsal
+
+The first full Cubie rehearsal recovered all 5,255,040 sealed bytes and 1,739 music segments from the compact waveform at 1×. Two A76 cores decoded the verified tokens with FP32. A clocked ALSA null sink recorded every accepted stereo frame. The fixture followed the earlier tape’s measured group intervals and erased group 477. Stripe parity repaired it. All four protected controls checked 20/20 in the fixture.
+
+**The first player inserted 1.180 s of silence.** It used a two-second startup wait, zero extra token reserve and one ready PCM slot. First nonzero PCM arrived 12.158 s after the protected START sample. The sink drained all 82,608,335 programme frames plus 56,640 hold frames. Two waits in Funeral March accounted for every hold.
+
+| Zero-based segment | Accepted silence | Verified tokens available before inference started | Inference duration |
+| ---: | ---: | ---: | ---: |
+| 1539 | 0.010 s | 2.444 s | 0.523 s |
+| 1701 | 1.170 s | 3.601 s | 0.527 s |
+
+The serial player waited for the sink to take its preceding block before starting the next inference. Both late segments already had verified tokens. With the two logged gaps accounted for, all music frames matched the earlier complete Cubie programme. The 544 sample values outside the upstream four-count tolerance occurred in Evening Star. The two waits occurred in Funeral March. [First Cubie rehearsal receipt](results/wagner-compact-serial.json)
+
+### Full-side rehearsal with the wired player’s RAM sample logs
+
+**The Cubie played the full 28:41.007 programme to its clocked software sink with zero inserted hold frames.** The compact-edition rehearsal used the earlier tape’s measured group intervals and erased group 477 on both tracks. All three runs below used the same waveform, FP32 decoder and two-second startup wait. The PCM played at its original 48 kHz rate.
+
+| Player and sample storage | Extent | START sample to first nonzero PCM | Accepted software holds |
+| --- | --- | ---: | ---: |
+| Serial inference, disk | Full side | 12.158 s | 1.180 s |
+| Overlapped inference, disk | Stopped after the continuity failure. Last checked group 381. | 12.177 s | 6.720 s in the accepted prefix |
+| Overlapped inference, RAM | Full side | 11.997 s | **0.000 s** |
+
+In the second run, a 5.255 s interval between positive writes preceded the first hold. The sink thread was waiting for filesystem write access in 10 consecutive half-second samples. The preceding segment took 0.506 s to decode. Its tokens were already available. The complete accepted programme prefix matched the serial run after accounting for the recorded holds. [Stopped-run receipt](results/wagner-compact-overlap-disk.json)
+
+The third run used the wired player’s existing RAM storage for both accepted PCM streams and a dedicated service thread on CPU 5. It copied the samples to disk after drain. Two A76 cores computed one verified segment while its predecessor occupied the single ready PCM slot. There was zero extra token reserve. The software sink’s longest interval between positive writes was 17.2 ms and its longest sample-logging callback took 2.49 ms. [Bounded decode change](results/wagner-compact-player-overlap.patch) · [RAM logging and service-core change](results/wagner-compact-player-ram.patch)
+
+| Independent check | Measured result |
+| --- | --- |
+| Payload and controls | All 5,255,040 sealed bytes, 11,178 audio rows and 1,739 token/scale segments. Parity restored G477. Both protected STARTs and both protected ENDs checked in the test waveform. Each END checked 20/20 rows. |
+| Startup | First usable tokens 9.439 s after START. First nonzero PCM 11.997 s after START, including the two-second wait after first PCM became ready. |
+| Playout | 82,608,335 programme frames, 0 concealed segments, 0 inserted frames. First nonzero to drain took 1721.007 s. Both physical PCM devices were closed. |
+| PCM | Every programme sample matched the previous complete Cubie decode. Every listening sample matched quarter gain with PCM16 rounding. Against the upstream software decoder, 544 sample values in *Evening Star* exceeded the four-count tolerance, with a peak difference of 15 counts. |
+
+The tightest measured lead of an enqueued PCM block over its original-pitch onset on the running music clock was 985.4 ms, at zero-based segment 300. The separate nominal enqueue diagnostic reported 0 misses against its device-open schedule. The PCM files and sink log establish delivered sample count, hold duration and drain. The performance profile recorded `COMPLETE` and the guarded worker returned 0. The A76 sensor peaked at 65.22 °C. The longest temperature-sample interval was 2.019 s, the run met its final equilibrium criterion, and the operating profile was restored. [Complete board receipt](results/wagner-compact-cubie.json)
+
+The zero-wait comparison is in the [timing table](#compact-master-qualification). The selected two-second wait is the setting exercised across the full Cubie rehearsal. A separate quiet WM8960 check prepared concurrent stereo S32 capture and mapped playback at 48 kHz, transferred zero frames, and restored the mixer. End-marker survival on the new recording, hardware continuity and the listener’s result require the physical read.

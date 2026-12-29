@@ -1,0 +1,159 @@
+{
+  "edition": 1610679515,
+  "scope": "Full 1x synthetic waveform replay on physical Cubie to ALSA null",
+  "engine": "ONNX Runtime CPU FP32",
+  "a76_masks": [
+    "6-7",
+    "6-7",
+    "6-7"
+  ],
+  "frames_fed": 83737212,
+  "feeder_elapsed_s": 1744.5262077130028,
+  "rx_groups_checked": 843,
+  "rows": 11178,
+  "segments": 1739,
+  "sealed_transport_verified": true,
+  "transport_sha256": "3d3b2caf99c26fe459e05799cab9cfbe8c9708b16c5665abc0fad16879585763",
+  "tokens_exact": true,
+  "repaired_groups": [
+    477
+  ],
+  "protected_ends": [
+    842,
+    843
+  ],
+  "end_checked_rows": [
+    20,
+    20
+  ],
+  "protected_starts": [
+    0,
+    1
+  ],
+  "fixture_wav_sha256": "4a212bf7d08e7ee04c37001c3e9d12d4f5872bc6b06bdfb5dbab89b262e503f9",
+  "accepted_pre_gain_pcm_sha256": "eef87762c333d9cc801044428c5a2097eee666bfcd6c5ea2d9a844edc767fd25",
+  "accepted_headphone_gain_pcm_sha256": "b6e8941e670b2e6b058573341e3e25b232b1d57a1df99f16b72baa1c74be3b37",
+  "accepted_write_timing": {
+    "callbacks_over_10ms": 0,
+    "max_accepted_callback_s": 0.0024908850027713925,
+    "max_positive_write_interval_s": 0.017157227004645392,
+    "max_send_entry_interval_s": 0.017119811003794894,
+    "positive_write_intervals_over_25ms": 0,
+    "send_entries_over_25ms": 0
+  },
+  "programme_frames": 82608335,
+  "hold_frames": 0,
+  "ram_witness_rehearsal": true,
+  "overlap_verified_pcm": true,
+  "hold_episodes": 0,
+  "concealed": 0,
+  "driver_evaluation": "ALSA null accepted the samples on the software clock. Hardware transfer and XRUNs require a moving-tape headphone read.",
+  "sink": "null",
+  "alsa_faults": [],
+  "board_programme_matches_baseline": true,
+  "pcm": {
+    "programme_sha256": "eef87762c333d9cc801044428c5a2097eee666bfcd6c5ea2d9a844edc767fd25",
+    "frames": 82608335,
+    "accepted_frames": 82608335,
+    "quarter_gain_pair_exact": true,
+    "outside_four": 544,
+    "max_abs_counts": 15,
+    "differing_values": 9733013,
+    "compared_values": 165216670,
+    "outside_four_by_segment": {
+      "726": 539,
+      "825": 5
+    },
+    "affected_tracks": [
+      "evening-star"
+    ],
+    "snr_db": 83.49629766331819
+  },
+  "token_reserve": 0,
+  "startup_wait_frames": 96000,
+  "start_frame": 822693,
+  "start_to_tokens_s": 9.439411675004521,
+  "start_to_nonzero_s": 11.997157213001628,
+  "arm_to_nonzero_s": 29.191179782006657,
+  "profile": "COMPLETE",
+  "guard": "COMPLETE",
+  "thermal_equilibrium": true,
+  "peak_sensors": {
+    "thermal_zone0/cpul_thermal_zone": 64.852,
+    "thermal_zone1/ddr_thermal_zone": 61.504,
+    "thermal_zone2/npu_thermal_zone": 60.388,
+    "thermal_zone3/cpub_thermal_zone": 65.224,
+    "thermal_zone4/gpu_thermal_zone": 61.938,
+    "thermal_zone5/cpul_idle_zone": 64.852,
+    "thermal_zone6/cpub_idle_zone": 65.224,
+    "thermal_zone7/skin_zone": 37.044000000000004
+  },
+  "rollback_verified": true,
+  "silent_board_drained": true,
+  "posted_ends_frames": [
+    82200663,
+    82297212
+  ],
+  "trace_tail_s": 30.0,
+  "first_compute_s": 0.5312927050108556,
+  "first_enqueue_to_nonzero_s": 2.000756919005653,
+  "model_warm_before_start_s": 4.597096604993567,
+  "model_load_s": 3.31053897899983,
+  "model_warm_s": 0.6053843170084292,
+  "first_nonzero_to_drained_s": 1721.0069907059951,
+  "sink_drain_frames": 82608335,
+  "hold_frames_by_track": {},
+  "track_start_programme_frames": {
+    "mastersingers": 0,
+    "evening-star": 33463837,
+    "ride": 45636833,
+    "funeral": 52387378
+  },
+  "nominal_programme_s": 1721.0069791666667,
+  "nominal_deadline_misses": 0,
+  "queue_high_tokens": 1,
+  "queue_high_pcm": 1,
+  "minimum_nominal_enqueue_slack_s": 0.45137762698868755,
+  "minimum_enqueue_lead_from_started_music_clock_s": 0.9853762209968409,
+  "minimum_enqueue_lead_segment": 300,
+  "sink_inference_wall_sum_s": 987.4546065089235,
+  "sink_reported_xruns": 0,
+  "output_generations": [
+    "run"
+  ],
+  "max_thermal_sample_gap_s": 2.018598494993057,
+  "guard_returncode": 0,
+  "receiver_sha256": "6f2978c12950e55613adc322bc2cc6aff35e7a9612d409cb3526aa3ed7e4cdc4",
+  "player_sha256": "7cd10192c947340ff778820d58370f9bf02fa985d06aa1c1403e09188f72e602",
+  "continuity_pass": true,
+  "source_hashes": {
+    "serial": "239e81bd321dc399de88febcaf6b57e0737a4260871b4b0e54c065d7e8c37d9c",
+    "overlap_disk": "41eade9fb5b973db033802bef7e41c580213d2d2fb5c8e56d104a7c338009f8a",
+    "overlap_ram": "e38dcffea89a697e3608d00ec29fe69e87105ccb3bd533611b9ec84aaa47e96c"
+  },
+  "witness_storage": "private tmpfs",
+  "observed_sink_cpu": 5,
+  "observed_physical_capture": "closed",
+  "observed_physical_playback": "closed",
+  "verified_tokens_sha256": "a04b7cdde18593305315ace5a777a96e62dabe2e9a656ead338adc018cfdb868",
+  "token_reserve_segments": 0,
+  "ready_pcm_slots": 1,
+  "in_flight_inference_limit": 1,
+  "duplex_preparation": {
+    "rate": 48000,
+    "channels": 2,
+    "format": "S32_LE",
+    "capture_period_ring": [
+      2048,
+      16384
+    ],
+    "playback_period_ring": [
+      1024,
+      8192
+    ],
+    "adc_read": 0,
+    "dac_written": 0,
+    "mixer_restored": true
+  },
+  "first_enqueued_lead_metric": "Measured from the first software playout tick plus preceding programme frames at 48 kHz, excluding the first block."
+}

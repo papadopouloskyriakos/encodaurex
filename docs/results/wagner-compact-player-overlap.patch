@@ -1,0 +1,65 @@
+--- a/profile.cpp
++++ b/profile.cpp
+@@ -66,6 +66,8 @@
+   }
+ };
+ void verify_policy(const Json &settings) {
++  require(!settings.contains("overlap_verified_pcm") || settings.at("overlap_verified_pcm").is_boolean(),
++          "invalid decode overlap setting");
+   require(settings.at("startup_token_reserve").get<int>()==0 &&
+           settings.at("startup_pcm_lead_frames").get<int>()>=0 &&
+           settings.at("startup_pcm_lead_frames").get<int>()<=96000 &&
+@@ -160,9 +162,12 @@
+       }
+     });
+   }
+-  void demand() {
++  void demand(bool overlap_verified_pcm) {
+     std::unique_lock lock(mutex);
+-    changed.wait(lock,[&]{return error || finished || queue.empty();});
++    // With overlap enabled the producer can work one segment ahead. push()
++    // still waits for the single ready slot and propagates device failures.
++    if (!overlap_verified_pcm)
++      changed.wait(lock,[&]{return error || finished || queue.empty();});
+     if(error) std::rethrow_exception(error);
+     require(!finished,"sink ended before programme");
+   }
+@@ -538,7 +543,7 @@
+     std::vector<float> left(48000), right(48000), denominator(48000);
+     for (size_t segment=0;segment<target_segments;++segment) {
+       double due = decoder_start + double(frames) / rate;
+-      sink.demand();
++      sink.demand(settings.value("overlap_verified_pcm", false));
+       layered::Segment item;
+       size_t queue_at_pop=0;
+       {
+--- a/file-replay.py
++++ b/file-replay.py
+@@ -19,6 +19,7 @@
+     parser.add_argument("name")
+     parser.add_argument("--silent-input",type=Path,help="Full clocked file trial through ALSA null")
+     parser.add_argument("--startup-wait-frames",type=int,default=0)
++    parser.add_argument("--overlap-verified-pcm", action="store_true")
+     args=parser.parse_args()
+     root=Path(__file__).resolve().parent
+     kit=root/"kit"
+@@ -51,7 +52,8 @@
+     put(trial/"file-profile.json",cfg)
+     put(trial/"worker-settings.json",dict(physical=hardware,file_fed=True,intra_op_threads=2,
+                                         startup_token_reserve=0,startup_pcm_lead_frames=args.startup_wait_frames,
+-                                        token_queue_slots=1,ready_pcm_slots=1,interruption_window=pause,disconnect_fixture=args.kind=="fatal"))
++                                        token_queue_slots=1,ready_pcm_slots=1,overlap_verified_pcm=args.overlap_verified_pcm,
++                                        interruption_window=pause,disconnect_fixture=args.kind=="fatal"))
+     if args.kind in ("timeout","fatal","xrun"):
+         put(trial/"fixture-injection.json",dict(inject=args.kind,inject_at=96017))
+     first=5760000 if startup else (64155000 if pause else (0 if full else 7776000))
+--- a/prepare-read
++++ b/prepare-read
+@@ -32,6 +32,7 @@
+     assert q["edition"]==expected["edition"] and q["silent_board_drained"] and q["hold_frames"]==0
+     settings=json.loads(Path("worker-settings.json").read_bytes())
+     settings["startup_pcm_lead_frames"]=q["startup_wait_frames"]
++    settings["overlap_verified_pcm"]=q.get("overlap_verified_pcm",False)
+     Path("worker-settings.json").write_text(json.dumps(settings)+"\n")
+     Path("tape-read-02/side").write_text(f'TDK B-60 Side B edition {expected["edition"]}\n')
+ cfg["input_standby_seconds"]=300

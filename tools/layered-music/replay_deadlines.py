@@ -7,8 +7,8 @@ from pathlib import Path
 RATE = 48_000
 
 
-def replay(ready, compute, lengths, admission, startup, period):
-    """One PCM slot. A due segment can take the slot after its predecessor plays."""
+def replay(ready, compute, lengths, admission, startup, period, *, overlap=False):
+    """Simulate one ready slot, optionally computing while the preceding block occupies it."""
     if not lengths or not len(ready) == len(compute) == len(lengths):
         raise ValueError("Missing segment timeline")
     if min(admission, startup, min(ready), min(compute)) < 0 or min(lengths) <= 0 or period <= 0:
@@ -16,22 +16,24 @@ def replay(ready, compute, lengths, admission, startup, period):
 
     total_hold = 0
     episodes = 0
-    available_slot = ready[0] + admission
+    compute_available = slot_available = ready[0] + admission
     for i, (arrived, cost, count) in enumerate(zip(ready, compute, lengths)):
-        computed = max(available_slot, arrived) + cost
+        computed = max(compute_available, arrived) + cost
+        enqueued = max(slot_available, computed)
         if i == 0:
-            first_music = due = computed + startup
-        late = max(0, computed - due)
+            first_music = due = enqueued + startup
+        late = max(0, enqueued - due)
         hold = ((late + period - 1) // period) * period
         total_hold += hold
         episodes += bool(hold)
-        available_slot = due + hold
-        due = available_slot + count
+        slot_available = due + hold
+        compute_available = enqueued if overlap else slot_available
+        due = slot_available + count
     return dict(first_music_frames=first_music, hold_frames=total_hold, hold_segments=episodes,
                 programme_frames=sum(lengths), end_music_frames=due)
 
 
-def compare(fixture):
+def compare(fixture, *, overlap=False):
     with fixture.open(newline="") as f:
         rows = [{key: int(value) for key, value in row.items()} for row in csv.DictReader(f)]
     if [r["segment"] for r in rows] != list(range(len(rows))):
@@ -49,11 +51,14 @@ def compare(fixture):
                 admission, quantum = rows[0]["first_worker_admission_frames"], 480
             for wait in (0, 1, 2):
                 result[edition][f"{variant}-{wait}s"] = replay(ready, costs, lengths, admission,
-                                                             wait*RATE, quantum)
+                                                             wait*RATE, quantum, overlap=overlap)
     return result
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("fixture", type=Path)
-    print(json.dumps(compare(cli.parse_args().fixture), indent=2))
+    cli.add_argument("--overlap", action="store_true",
+                     help="allow the next verified segment to compute while one PCM block is queued")
+    args = cli.parse_args()
+    print(json.dumps(compare(args.fixture, overlap=args.overlap), indent=2))
