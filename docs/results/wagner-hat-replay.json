@@ -1,0 +1,319 @@
+{
+  "edition": 1157797849,
+  "sealed_transport_sha256": "b5f320d56e7fd5ebd0ae8200c07d01badd6555169373fccda8b55b4aadec2511",
+  "both_start_checked": true,
+  "protected_END_groups": [],
+  "date": "2026-12-29",
+  "trial": "Full 1x replay of the uninterrupted archived stereo ADC into the live S16 receiver and Cubie FP32 decoder. Wired WM8960 output, no new physical tape motion. No acoustic measurement.",
+  "input": {
+    "frames": 92508176,
+    "pcm_sha256": "ebce5a02d22787a92a77077ca18430a35a3eabb6309e8d40b136e80d7236ba2b",
+    "elapsed": 1927.2540427970089,
+    "rate": 48000,
+    "format": "S32_LE stereo"
+  },
+  "received": {
+    "missing_rows": 0,
+    "music_rows": 11178,
+    "segments": 1739,
+    "stripe_repairs": 1,
+    "transport": {
+      "ordered_bytes": 5405184,
+      "sha256": "b5f320d56e7fd5ebd0ae8200c07d01badd6555169373fccda8b55b4aadec2511",
+      "reconstructed": [
+        477
+      ],
+      "seal_match": true
+    }
+  },
+  "engine": {
+    "engine": "ONNX Runtime CPU FP32",
+    "runtime_version": "1.32.0",
+    "intra_op_threads": 2,
+    "graph_sha256": "6d8fced4dd04f1956cb2fe49769e35eb0472ab5dc370aeb3de9174ae61054cdd",
+    "npu_blocks": 0
+  },
+  "startup": {
+    "token_reserve_segments": 0,
+    "pcm_prefill_frames": 0,
+    "ready_token_and_pcm_slots": [
+      1,
+      1
+    ],
+    "seconds_after_first_START_sample": {
+      "G0_checked": 8.025555,
+      "G1_checked": 8.102275,
+      "G2_media_end": 6.0119375,
+      "G2_checked": 9.585889,
+      "first_assembled": 9.596335,
+      "first_programme_inference_start": 10.191391,
+      "first_PCM_enqueue": 10.849143,
+      "first_nonzero_accepted": 10.849841,
+      "first_observed_clock_progress": 10.850172
+    },
+    "arm_to_guarded_model_warm_s": 13.609322,
+    "arm_to_ready_s": 14.36165
+  },
+  "hardware_output": {
+    "access": "MMAP_INTERLEAVED",
+    "rate": 48000,
+    "period_frames": 1024,
+    "buffer_frames": 8192,
+    "start_threshold": 480,
+    "avail_min": 1024,
+    "gain": 0.25,
+    "sample_format": "S32_LE stereo",
+    "driver_xruns": 0,
+    "no_progress_resets": 0,
+    "drained": true,
+    "positive_hw_pointer_deltas": 2305,
+    "mixer_restored": true,
+    "positive_commit_tees_exact": true
+  },
+  "programme_and_holds": {
+    "segments": 1739,
+    "programme_frames": 82608335,
+    "accepted_frames": 83348975,
+    "hold_boundaries": 30,
+    "hold_frames": 740640,
+    "hold_seconds": 15.43,
+    "peak_media_lag_segment": 1726,
+    "peak_media_lag_seconds_from_first_playable": 16.863041666666668,
+    "largest_extra_wait_for_parity_seconds": 8.045791666666666
+  },
+  "hold_decisions": {
+    "hold_decisions": 1543,
+    "positive_hold_commits": 1626,
+    "selected_hold_frames_with_logged_decision_at_or_after_next_PCM_enqueue": 0,
+    "hold_frames_logged_accepted_at_or_after_next_PCM_enqueue": 480,
+    "greatest_post_enqueue_hold_accept_log_delay_ms": 0.1813
+  },
+  "end_to_end_clock": {
+    "differential_rate_hz": 47999.93552097315,
+    "position_samples": 1831,
+    "max_position_sample_spacing_s": 1.0315756469935877,
+    "max_leave_one_out_cursor_residual_frames": 750.9075743407011,
+    "fixed_actual_enqueue_clock_hold_estimate_s": 15.304297,
+    "critical_segment": 1523,
+    "actual_minus_fixed_enqueue_hold_estimate_s": 0.125703
+  },
+  "kernel_playback_counters": {
+    "snapshots": 2306,
+    "positive_hardware_deltas": 2305,
+    "backward_hardware_deltas": 0,
+    "backward_application_deltas": 0,
+    "first_last_observed_rate_Hz": 47999.75282171693,
+    "min_median_max_sample_interval_s": [
+      0.5859119892120361,
+      0.7091138362884521,
+      4.923285961151123
+    ],
+    "min_median_max_queued_frames_at_snapshot": [
+      4048,
+      7440.0,
+      8176
+    ]
+  },
+  "service": {
+    "min_synthetic_deadline_slack_s": -15.734163342014654,
+    "late_block_count": 1739,
+    "native_inference_s_median": 0.5753410900069866,
+    "native_inference_s_max": 0.8097499810100999,
+    "worst_positive_commit_interval_s": 0.09187403599207755
+  },
+  "track_offsets": [
+    {
+      "track": "mastersingers",
+      "programme": [
+        0,
+        33415837
+      ],
+      "accepted_output": [
+        0,
+        33640957
+      ],
+      "error_max_count": 2
+    },
+    {
+      "track": "evening-star",
+      "programme": [
+        33463837,
+        45588833
+      ],
+      "accepted_output": [
+        33688957,
+        46290113
+      ],
+      "error_max_count": 15
+    },
+    {
+      "track": "ride",
+      "programme": [
+        45636833,
+        52339378
+      ],
+      "accepted_output": [
+        46338113,
+        53040658
+      ],
+      "error_max_count": 2
+    },
+    {
+      "track": "funeral",
+      "programme": [
+        52387378,
+        82608335
+      ],
+      "accepted_output": [
+        53088658,
+        83348975
+      ],
+      "error_max_count": 2
+    }
+  ],
+  "programme_only_vs_prior_and_upstream": {
+    "programme_sample_values": 165216670,
+    "current_programme_pcm_sha256": "eef87762c333d9cc801044428c5a2097eee666bfcd6c5ea2d9a844edc767fd25",
+    "current_vs_previous": {
+      "differing_values": 0,
+      "max_abs_pcm16": 0,
+      "rms_error_counts": 0.0
+    },
+    "current_vs_upstream": {
+      "differing_values": 9733013,
+      "max_abs_pcm16": 15,
+      "outside_four": 544,
+      "snr_db": 83.49629766331819
+    },
+    "upstream_four_count_pass": false
+  },
+  "thermal": {
+    "guard_limits_C": {
+      "chip": 80.0,
+      "skin": 45
+    },
+    "at_first_music_sample_C": {
+      "cpul_thermal_zone": 53.878,
+      "ddr_thermal_zone": 52.824,
+      "npu_thermal_zone": 52.018,
+      "cpub_thermal_zone": 53.568,
+      "gpu_thermal_zone": 53.258,
+      "cpul_idle_zone": 53.878,
+      "cpub_idle_zone": 53.568,
+      "skin_zone": 34.713
+    },
+    "named_temperatures_C": {
+      "cpul_thermal_zone": {
+        "at_load_start": 57.908,
+        "active_peak": 67.083,
+        "last_300s_min_median_max": [
+          61.008,
+          64.046,
+          67.083
+        ]
+      },
+      "ddr_thermal_zone": {
+        "at_load_start": 56.73,
+        "active_peak": 65.162,
+        "last_300s_min_median_max": [
+          60.388,
+          62.682,
+          65.162
+        ]
+      },
+      "npu_thermal_zone": {
+        "at_load_start": 55.924,
+        "active_peak": 64.728,
+        "last_300s_min_median_max": [
+          59.334,
+          61.876,
+          64.728
+        ]
+      },
+      "cpub_thermal_zone": {
+        "at_load_start": 57.908,
+        "active_peak": 67.968,
+        "last_300s_min_median_max": [
+          61.938,
+          64.074,
+          67.968
+        ]
+      },
+      "gpu_thermal_zone": {
+        "at_load_start": 56.358,
+        "active_peak": 65.224,
+        "last_300s_min_median_max": [
+          60.388,
+          63.054,
+          65.224
+        ]
+      },
+      "cpul_idle_zone": {
+        "at_load_start": 57.908,
+        "active_peak": 67.083,
+        "last_300s_min_median_max": [
+          61.008,
+          64.046,
+          67.083
+        ]
+      },
+      "cpub_idle_zone": {
+        "at_load_start": 57.908,
+        "active_peak": 67.968,
+        "last_300s_min_median_max": [
+          61.938,
+          64.074,
+          67.968
+        ]
+      },
+      "skin_zone": {
+        "at_load_start": 35.581,
+        "active_peak": 37.593,
+        "last_300s_min_median_max": [
+          36.387,
+          36.814,
+          37.593
+        ]
+      }
+    },
+    "longest_sampler_gap_s": 0.097528,
+    "final_equilibrium": false,
+    "guard_reason": null,
+    "big_cluster": {
+      "below_reference_n": 482,
+      "below_reference_with_active_cpufreq_cooling_n": 479,
+      "telemetry_samples": 3599,
+      "reference_max_kHz": 1014000,
+      "effective_max_kHz_counts": {
+        "1014000": 3117,
+        "416000": 482
+      },
+      "current_reported_kHz_counts": {
+        "1014000": 2269,
+        "416000": 1244,
+        "780000": 86
+      },
+      "cooling_state_counts": {
+        "0": 1246,
+        "11": 480,
+        "3": 874,
+        "2": 300,
+        "1": 178,
+        "4": 316,
+        "5": 172,
+        "6": 33
+      }
+    }
+  },
+  "download": {
+    "name": "wagner-hat-mapped-replay-pregain.wav",
+    "sha256": "348bf7d8f8eea25996081f66ea0779660d8a8cd59d3b59eb630882cc27205a76",
+    "bytes": 333395944,
+    "format": "48 kHz stereo signed PCM16 WAV, before the digital listening gain. Includes every marked software hold."
+  },
+  "timeline": {
+    "name": "wagner-hat-segments.csv",
+    "sha256": "ee8cc4702d3fe82978c8b27804a55f121cbc78425191edc847eefeb5a894c87d",
+    "clock": "ADC endpoints are exclusive 48 kHz stereo frame indices. All service timestamps in the CSV are milliseconds relative to the first positive ALSA acceptance in this replay."
+  }
+}
