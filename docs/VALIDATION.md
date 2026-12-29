@@ -4,6 +4,8 @@ The 28–29 December 2026 TDK B-60 Side A read verified all 5,348,880 ordered by
 
 The [Wagner report](WAGNER-SIDE-B.md) separates the 40 s physical live pilot, the failed full-side physical headphone attempts, exact offline token recovery and the full clocked saved-input / real-HAT replay. Preserve the frozen four-count PCM tolerance, protected END check and zero-unforced-XRUN gate independently of content completeness. [Measurements and hashes](results/wagner-side-b.json) · [Tracklist](wagner-tracklist.md)
 
+The memory-mapped WM8960 replay completed all four pieces at original pitch with zero driver XRUNs and 15.430 s of software holds. The per-segment table gives the captured frame at which each block became decodable, the receiver and codec service times, and the resulting sample position in the headphone replay. [Hardware grade](WAGNER-SIDE-B.md#memory-mapped-headphone-replay) · [Segment timeline](results/wagner-hat-segments.csv)
+
 ## Software checks
 
 Run `python3 -m unittest discover -s tests -v` from the repository root.
