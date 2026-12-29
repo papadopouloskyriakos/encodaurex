@@ -48,6 +48,9 @@ void test() {
                                                  {"seconds", true},
                                                  {"seconds", 0},
                                                  {"seconds", 1801},
+                                                 {"input_standby_seconds", 0},
+                                                 {"input_standby_seconds", 301},
+                                                 {"input_standby_seconds", 2.5},
                                                  {"gain", 0},
                                                  {"gain", .251},
                                                  {"buffered", 1},
@@ -72,6 +75,7 @@ void test() {
   valid["software_alsa_test"] = true;
   read(valid);
   valid["alsa_device"] = "hw:V3,0";
+  valid["input_standby_seconds"] = 300;
   read(valid);
   valid = base;
   valid["mode"] = "validation30";
@@ -79,6 +83,9 @@ void test() {
   valid["reference"] = "input";
   valid["reference_sha256"] = base.at("input_sha256");
   read(valid);
+  valid["input_standby_seconds"] = 90;
+  reject([&] { read(valid); });
+  valid.erase("input_standby_seconds");
   valid["buffered"] = true;
   reject([&] { read(valid); });
   auto verdict_good = Json{{"state", "COMPLETE"}, {"returncode", 0}};

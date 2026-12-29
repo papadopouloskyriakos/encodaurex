@@ -222,6 +222,31 @@ struct Progress {
     return value;
   }
 };
+// The guard's sample clock runs across standby and music. The programme
+// clock starts once and can never be paused, extended or set in the future.
+struct InputStandby {
+  double began, previous, limit;
+  std::optional<double> programme_origin;
+  InputStandby(double start, double seconds) : began(start), previous(start), limit(seconds) {}
+  bool sample(double now, const Json &progress) {
+    check(now >= previous && now - previous <= 3, "thermal monitor sampling gap");
+    previous = now;
+    if (progress.contains("origin_monotonic") && !progress.at("origin_monotonic").is_null()) {
+      double origin = progress.at("origin_monotonic");
+      check(std::isfinite(origin) && origin >= began && origin <= now &&
+                origin <= began + limit && (!programme_origin || origin == *programme_origin),
+            "invalid programme start after standby");
+      if (!programme_origin) {
+        programme_origin = origin;
+        return true;
+      }
+    } else {
+      check(!programme_origin && now - began < limit,
+            "input standby expired or programme clock lost");
+    }
+    return false;
+  }
+};
 struct Equilibrium {
   std::vector<Json> current;
   std::deque<Json> history;

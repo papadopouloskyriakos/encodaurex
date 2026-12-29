@@ -55,6 +55,19 @@ void test() {
     bad[key]["mode"] = "disabled";
     rejects([&] { benchmark_limits(bad, 80); });
   }
+  Json idle = {{"origin_monotonic", nullptr}}, active = {{"origin_monotonic", 103.0}};
+  InputStandby standby(100, 5);
+  check(!standby.sample(101, idle) && standby.sample(103, active) &&
+            !standby.sample(104, active), "standby failed to latch programme origin");
+  rejects([&] { standby.sample(105, idle); });
+  rejects([&] { standby.sample(106, Json{{"origin_monotonic", 104.0}}); });
+  for (auto bad : {99.0, 102.5}) {
+    InputStandby clock(100, 5);
+    rejects([&] { clock.sample(101, Json{{"origin_monotonic", bad}}); });
+  }
+  InputStandby blind(100, 30), expired(100, 2);
+  rejects([&] { blind.sample(103.01, idle); });
+  rejects([&] { expired.sample(102, idle); });
   Equilibrium steady;
   Json row;
   for (int second = 0; second <= 600; ++second) {

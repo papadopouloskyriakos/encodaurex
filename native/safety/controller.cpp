@@ -10,6 +10,42 @@ void fresh(Fd &file, const Path &name) {
       open(name.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
   check(file.value >= 0, "cannot create " + name.string());
 }
+// Keep the sampler and its heartbeat off the storage journal during monitored
+// input standby and playback. Publish the verified copy after releasing the lease.
+Path prepare_guard_spool(const Path &output) {
+  check(fs::space("/dev/shm").available >= 96 * 1024 * 1024,
+        "insufficient space for guard trace");
+  char pattern[] = "/dev/shm/encodaurex-guard-XXXXXX";
+  check(mkdtemp(pattern), "cannot create private guard spool");
+  Path spool = Path(pattern) / "guard";
+  fs::create_directory_symlink(spool, output / "guard");
+  return spool;
+}
+void archive_guard_spool(const Path &output, const Path &spool) {
+  check(fs::read_symlink(output / "guard") == spool, "guard spool changed");
+  if (fs::exists(spool)) {
+    auto saved = output / "guard.saved";
+    check(fs::create_directory(saved), "guard archive already exists");
+    for (const auto &entry : fs::directory_iterator(spool)) {
+      check(fs::is_regular_file(entry.symlink_status()), "unexpected guard entry");
+      auto copy = saved / entry.path().filename();
+      fs::copy_file(entry.path(), copy);
+      Fd file(open(copy.c_str(), O_RDONLY | O_CLOEXEC));
+      check(file.value >= 0 && !fsync(file.value) &&
+                file_hash(copy) == file_hash(entry.path()), "guard archive verification failed");
+    }
+    Fd directory(open(saved.c_str(), O_DIRECTORY | O_RDONLY));
+    check(directory.value >= 0 && !fsync(directory.value), "guard archive sync failed");
+    fs::create_directory_symlink(saved.filename(), output / "guard.next");
+    fs::rename(output / "guard.next", output / "guard");
+    Fd parent(open(output.c_str(), O_DIRECTORY | O_RDONLY));
+    check(parent.value >= 0 && !fsync(parent.value), "guard archive publication failed");
+    fs::remove_all(spool);
+  } else {
+    fs::remove(output / "guard");
+  }
+  fs::remove(spool.parent_path());
+}
 Json read_json(const Path &path) {
   return Json::parse(contents(path, 16 * 1024 * 1024));
 }
@@ -80,6 +116,7 @@ int run(const Json &config, const Path &output, const Path &prefix) {
   store(output / "native.json", config.dump() + "\n");
   auto mode = config.at("mode").get<std::string>();
   int seconds = config.at("seconds");
+  int standby = config.value("input_standby_seconds", 0);
   bool buffered = config.value("buffered", false);
   Json result = {{"profile", "a733-1014"},
                  {"mode", mode},
@@ -92,6 +129,7 @@ int run(const Json &config, const Path &output, const Path &prefix) {
                  {"startup_reserve_seconds", buffered ? 1.98 : .99},
                  {"queue_capacity", buffered ? 3 : 2},
                  {"lease_seconds", 2700},
+                 {"input_standby_seconds", standby},
                  {"lease", Json::array()},
                  {"rollback_verified", false},
                  {"cleanup_errors", Json::array()}};
@@ -101,6 +139,7 @@ int run(const Json &config, const Path &output, const Path &prefix) {
   fresh(errors, output / "lease-stderr.txt");
   std::unique_ptr<Child> lease, guard;
   double deadline = 0;
+  Path guard_path = output / "guard";
   try {
     ceiling(result["original_max_observations"], true);
     lease = std::make_unique<Child>(
@@ -122,6 +161,8 @@ int run(const Json &config, const Path &output, const Path &prefix) {
     deadline = receipts[2].at("deadline_monotonic");
     check(owner > 1 && deadline > monotonic() && deadline <= monotonic() + 2700,
           "invalid lease receipt");
+    if (standby)
+      guard_path = prepare_guard_spool(output);
     std::vector<std::string> args = {
         guard_exe,          "--profile",
         "a733-benchmark80", "--require-dram-demand",
@@ -131,11 +172,13 @@ int run(const Json &config, const Path &output, const Path &prefix) {
         "--timeout",        std::to_string(seconds + 30),
         "--lease-pid",      std::to_string(owner),
         "--lease-deadline", std::to_string(deadline),
-        "--output",         output / "guard"};
+        "--output",         guard_path};
     if (mode == "validation30")
       args.push_back("--validation30");
     else
       args.insert(args.end(), {"--playback-seconds", std::to_string(seconds)});
+    if (standby)
+      args.insert(args.end(), {"--input-standby", std::to_string(standby)});
     args.insert(args.end(),
                 {"--", player, output / "native.json", output / "evidence"});
     fresh(guardout, output / "guard-stdout.jsonl");
@@ -249,6 +292,16 @@ int run(const Json &config, const Path &output, const Path &prefix) {
     result["playback_state"] = result.at("state");
     result["state"] = "FAILED";
   }
+  if (guard_path != output / "guard") {
+    try {
+      archive_guard_spool(output, guard_path);
+      result["guard_spool_archived"] = true;
+    } catch (const std::exception &error) {
+      result["guard_spool"] = guard_path;
+      result["cleanup_errors"].push_back(error.what());
+      result["state"] = "FAILED";
+    }
+  }
   result["end_monotonic"] = monotonic();
   store(output / "profile.json", result.dump(2) + "\n");
   std::cout << Json({{"profile_result", result}}).dump() << std::endl;
@@ -284,6 +337,7 @@ int main(int argc, char **argv) {
                        {"mode", config.at("mode")},
                        {"cap_khz", cap},
                        {"seconds", config.at("seconds")},
+                       {"input_standby_seconds", config.value("input_standby_seconds", 0)},
                        {"lease_seconds", 2700},
                        {"startup_reserve_seconds", buffered ? 1.98 : .99},
                        {"queue_capacity", buffered ? 3 : 2},

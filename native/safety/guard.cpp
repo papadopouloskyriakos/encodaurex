@@ -12,6 +12,7 @@ struct GuardOptions {
   bool benchmark = false, observed = false, demand = false, continuous = false;
   pid_t owner = 0;
   int cap = 0;
+  int standby = 0;
 };
 double numeric(std::string text) {
   size_t used = 0;
@@ -62,6 +63,8 @@ GuardOptions options(int argc, char **argv) {
       out.owner = integer(arg());
     else if (option == "--lease-deadline")
       out.deadline = numeric(arg());
+    else if (option == "--input-standby")
+      out.standby = integer(arg());
     else if (option == "--validation30") {
       validation = true;
       out.duration = 1800;
@@ -101,6 +104,10 @@ GuardOptions options(int argc, char **argv) {
   if (validation)
     check(out.cap == 1014000, "invalid validation cap");
   out.continuous |= validation;
+  if (seen.contains("--input-standby"))
+    check(seen.contains("--playback-seconds") && out.cap == 1014000 &&
+              out.standby > 0 && out.standby <= 300,
+          "invalid playback input standby");
   if (out.continuous)
     check(out.owner > 1 && out.duration > 0 && out.duration <= 1800,
           "unbounded playback");
@@ -339,12 +346,13 @@ int run(const GuardOptions &opts, const Path &sys, const Path &proc) {
     result["prepared_monotonic"] = monotonic();
     result["test_start"] = cool(true);
     if (opts.duration)
-      check(opts.deadline - monotonic() >= opts.timeout + 30,
+      check(opts.deadline - monotonic() >= opts.standby + opts.timeout + 30,
             "insufficient bounded lease time");
     result["test_irq_before"] = irq(proc);
     store(opts.output / "go", "go\n");
     worker.signal_group(SIGCONT);
     double begin = monotonic();
+    InputStandby standby(begin, opts.standby);
     result["test_start_monotonic"] = begin;
     Progress progress(begin);
     Equilibrium equilibrium;
@@ -357,6 +365,10 @@ int run(const GuardOptions &opts, const Path &sys, const Path &proc) {
       if (opts.duration) {
         double now = monotonic();
         auto current = progress.read(opts.output / "progress.json", now);
+        if (opts.standby) {
+          if (standby.sample(now, current))
+            result["input_standby_elapsed_seconds"] = *standby.programme_origin - begin;
+        }
         if (current.contains("origin_monotonic") &&
             !current.at("origin_monotonic").is_null()) {
           double elapsed = now - current.at("origin_monotonic").get<double>();
@@ -381,7 +393,9 @@ int run(const GuardOptions &opts, const Path &sys, const Path &proc) {
           }
         }
       }
-      check(monotonic() - begin <= opts.timeout, "worker timeout");
+      check(monotonic() - begin <= opts.timeout + opts.standby &&
+                (!standby.programme_origin || monotonic() - *standby.programme_origin <= opts.timeout),
+            "worker timeout");
       std::this_thread::sleep_for(50ms);
     }
     result["test_wall_seconds"] = monotonic() - begin;
