@@ -1,0 +1,254 @@
+#!/bin/bash
+# Run on the board. All deck motion and operator confirmations are external.
+set -Eeuo pipefail
+umask 077
+export LC_ALL=C PATH=/usr/bin:/bin
+unset ALSA_CONFIG_PATH ALSA_CONFIG_DIR
+kit=$(cd -- "$(dirname -- "$0")" && pwd -P)
+worker=$kit/encodaurex-isolated-s32
+action=${1:-}
+run=${2:-}
+edition=${3:-}
+usage() { echo 'board arm DIRECTORY EDITION CUED | fixture DIRECTORY EDITION INPUT.s32 normal|xrun|writer-delay | playing|abort|stopped|state DIRECTORY EDITION' >&2; exit 64; }
+[[ $run == /* && ! -L $run && $edition =~ ^[1-9][0-9]{0,9}$ ]] || usage
+(( edition <= 4294967295 )) || usage
+utc() { date -u --iso-8601=ns; }
+receipt() {
+    local name=$1 value=$2 tmp
+    tmp=$(mktemp "./.event.XXXXXXXX")
+    printf '%s\n' "$value" >"$tmp"
+    sync -d "$tmp"
+    if ! ln -- "$tmp" "$name"; then rm -- "$tmp"; return 1; fi
+    rm -- "$tmp"
+    sync -f .
+}
+case $action in
+  arm) [[ $# == 4 && $4 == CUED && $EUID != 0 ]] || usage; fixture=0;;
+  fixture) [[ $# == 5 && $4 == /* && -s $4 && ( $5 == normal || $5 == xrun || $5 == writer-delay ) ]] || usage; fixture=1;;
+  playing|abort|stopped|state|tail|stream|inventory|witness|fault)
+    cd -- "$run"
+    [[ -O . && $(stat -c %a .) == 700 && $(<edition) == "$edition" ]]
+    case $action in
+      playing) [[ -s armed && ! -e closure ]] && receipt playing "$(utc)";;
+      abort) [[ ! -e closure ]] && receipt abort "$(utc)";;
+      stopped) receipt stopped "$(utc)";;
+      stream)
+        [[ $# == 4 && $4 =~ ^[0-9]{1,10}$ && $4 -le 898560044 ]]
+        [[ -e capture.part ]] || { [[ ! -e closure ]] && exit 75; exit 3; }
+        offset=$4
+        deadline=$((SECONDS+2420))
+        while ((SECONDS < deadline)); do
+            # Read closure before size so its last bytes are included. A dead
+            # supervisor can stay in the process table until its parent waits.
+            closing=0; [[ ! -e closure ]] || closing=1
+            bytes=$(stat -c %s capture.part)
+            (( bytes >= offset ))
+            if ((bytes > offset)); then
+                dd if=capture.part iflag=skip_bytes,count_bytes skip="$offset" count="$((bytes-offset))" bs=131072 status=none
+                offset=$bytes
+            fi
+            if ((closing)); then exit 0; fi
+            pid=$(<supervisor.pid)
+            [[ -r /proc/$pid/stat && $(awk '{print $3}' "/proc/$pid/stat") != Z ]] || exit 3
+            sleep .2
+        done
+        exit 3
+        ;;
+      inventory) [[ -s closure ]] || exit 75; cat closure; if [[ -s capture.sha256 ]]; then cat capture.sha256; fi; if [[ -f worker.log ]]; then cat worker.log; fi;;
+      witness) [[ -s armed && ! -e closure && ! -e fault ]] && cat armed;;
+      fault) if [[ -s fault ]]; then cat fault; elif [[ -s closure ]] && ! grep -q "^exit=0 " closure; then cat closure; fi;;
+      state) if [[ -s closure ]]; then cat closure; else tail -1 progress.tsv; fi;;
+      tail)
+        # Input is the pair verified on this run's independent growing mirror.
+        [[ $# == 6 && -s armed && -s playing && ! -e closure ]]
+        for n in "${@:4}"; do [[ $n =~ ^[1-9][0-9]{0,8}$ ]] || exit 64; done
+        (( $4 < $5 && $5 + 300000 <= $6 && $6 <= 112320000 ))
+        (( $(stat -c %s capture.part) >= 44 + 8 * $6 ))
+        receipt protected-tail "$4 $5 $6 $(utc)"
+        ;;
+    esac
+    exit;;
+  *) usage;;
+esac
+
+# Every attempted admission consumes its directory. A second launch cannot reuse it.
+mkdir -m 700 -- "$run"
+cd -- "$run"
+receipt edition "$edition"
+if ((fixture)); then
+    ln -s -- "$4" input.s32
+    worker_mode=fixture; worker_test=$5
+    worker=${ENCODAUREX_FIXTURE_WORKER:?set an absolute path to the compiled worker for file QA}
+    [[ $worker == /* ]]
+else
+    receipt cued "$(utc)"
+    (cd "$kit" && sha256sum --strict --quiet -c SHA256SUMS)
+    worker_mode=live; worker_test=normal
+fi
+guard=/run/encodaurex-bench-guard
+export XDG_RUNTIME_DIR=/run/user/$EUID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$EUID/bus
+lease=''; ticket=''; input_pid=''; copy_pid=''; spool=''; issued=0; reason=admission-failed
+capture=/proc/asound/V3/pcm0c/sub0/status
+output=/proc/asound/V3/pcm0p/sub0/status
+fail() { reason=$1; receipt fault "$reason $(utc)" || :; echo "capture fault: $reason" >&2; exit 3; }
+identity() {
+    [[ $(tr -d '\0' </proc/device-tree/model) == 'Radxa Cubie A7Z' && $(uname -r) == 6.6.98-8-aw2511 &&
+       $(basename "$(readlink -f /sys/bus/i2c/devices/7-001a/driver)") == wm8960 &&
+       $(readlink -f /proc/asound/V3) == /proc/asound/card1 ]] &&
+    systemctl is-active --quiet encodaurex-ultra-v3.service &&
+    systemctl is-active --quiet encodaurex-bench-guard.path
+}
+idle() { [[ $(<"$output") == closed && $(<"$capture") == closed ]]; }
+reservation() {
+    local pid
+    pid=$(systemctl --user show "$lease" -p MainPID --value) &&
+    [[ $pid =~ ^[1-9][0-9]*$ && $(busctl --user list | awk '$1=="org.freedesktop.ReserveDevice1.Audio1" {print $2,$3}') == "$pid pw-reserve" ]]
+}
+ctl() {
+    amixer -q -c V3 cset "name=$1" "$2" &&
+    [[ $(amixer -c V3 cget "name=$1" | sed -n 's/^  : values=//p') == "$2" ]]
+}
+acknowledged() {
+    [[ -s $guard/armed && -s $guard/ready && $(<"$guard/armed") == "$ticket" &&
+       $(<"$guard/ready") == "$ticket" && $((SECONDS-issued)) -lt 34 ]]
+}
+renew() {
+    if [[ -n $ticket ]]; then acknowledged && reservation || fail guard-or-lease-lost; fi
+    ticket=$(</proc/sys/kernel/random/uuid)
+    printf '%s\n' "$ticket" >"$guard/new"
+    mv -T "$guard/new" "$guard/armed"
+    issued=$SECONDS
+    for ((i=0;i<70;i++)); do if acknowledged; then return 0; fi; sleep .04; done
+    fail guard-unacknowledged
+}
+restore() {
+    [[ -s $guard/armed && $(<"$guard/armed") == "$ticket" && $(<"$guard/boot") == "$(</proc/sys/kernel/random/boot_id)" ]] &&
+    identity &&
+    ctl 'Headphone Playback Volume' '0,0' &&
+    ctl 'Left Output Mixer PCM Playback Switch' off &&
+    ctl 'Right Output Mixer PCM Playback Switch' off &&
+    ctl 'Left Input Boost Mixer LINPUT3 Volume' 0 &&
+    ctl 'Right Input Boost Mixer RINPUT3 Volume' 0 &&
+    ctl 'Speaker Playback Volume' '104,104' &&
+    amixer -c V3 contents >mixer.after && cmp -s mixer.before mixer.after &&
+    cp mixer.after "$guard/mixer.after" && rm -- "$guard/armed" || return 1
+    for ((i=0;i<50;i++)); do [[ ! -e $guard/ready ]] && return 0; sleep .05; done
+    return 1
+}
+frame_count() { od -An -N8 -tu8 "$spool/frames" | tr -d ' '; }
+bounded_wait() {
+    local pid=$1 polls=$2
+    for ((j=0;j<polls;j++)); do kill -0 "$pid" 2>/dev/null || break; sleep .05; done
+    if kill -0 "$pid" 2>/dev/null; then kill -KILL "$pid" 2>/dev/null || :; fi
+    wait "$pid"
+}
+cleanup() {
+    local rc=$? frames=0 worker_rc=1 mirror_ok=false restored=false released=false
+    trap - EXIT; trap '' TERM INT HUP; set +e
+    if [[ -n $input_pid ]]; then
+        kill -USR1 "$input_pid" 2>/dev/null || :
+        bounded_wait "$input_pid" 80; worker_rc=$?
+        (( worker_rc == 0 )) || rc=3
+    fi
+    if [[ -n $ticket ]]; then restore && restored=true || rc=3; fi
+    if [[ -n $lease ]]; then
+        idle && systemctl --user stop "$lease" && released=true
+        if [[ $released != true ]]; then systemctl --user stop "$lease"; rc=3; fi
+    fi
+    if [[ -n $copy_pid ]]; then bounded_wait "$copy_pid" 120 || rc=3; fi
+    if [[ -n $spool && -e $spool/frames ]]; then
+        frames=$(frame_count)
+        if [[ -s capture.part && $(stat -c %s capture.part) -eq $((44+8*frames)) ]] &&
+           cmp -s "$spool/primary.wav" capture.part && sync -d capture.part; then
+            "$worker" finalize && sha256sum capture.part capture.wav >capture.sha256 && sync -d capture.sha256 && mirror_ok=true
+        fi
+        if [[ $mirror_ok == true ]]; then
+            rm -- "$spool/primary.wav" "$spool/frames" && rmdir -- "$spool"
+        else rc=3; fi
+    fi
+    if (( rc == 0 )); then
+        [[ $mirror_ok == true && $reason == protected-tail && -s playing && -s protected-tail ]] || rc=3
+    fi
+    # Atomically visible only after worker close, rollback and final disk checks.
+    receipt closure "exit=$rc reason=$reason frames=$frames worker_exit=$worker_rc board_copy=$mirror_ok mixer_restored=$restored lease_released=$released fixture=$fixture" || rc=3
+    exit "$rc"
+}
+trap cleanup EXIT
+trap 'fail interrupted' HUP TERM INT
+if (( ! fixture )); then
+    identity
+    [[ -O $guard && -d $guard && ! -L $guard ]]
+    exec 8>"$guard/lock"
+    flock -n 8 || fail busy
+    [[ ! -e $guard/armed && ! -e $guard/ready ]]
+    user_timers=$(systemctl --user list-timers --all --no-legend 'encodaurex-restore-*')
+    system_timers=$(systemctl list-timers --all --no-legend 'ea-v3-*')
+    [[ -z $user_timers && -z $system_timers ]]
+    holder=$(busctl --user list | awk '$1=="org.freedesktop.ReserveDevice1.Audio1"{print $3}')
+    [[ -z $holder || $holder == wireplumber ]]
+    pw-dump | jq -e '[.[] | select(.type=="PipeWire:Interface:Node" and ((.info.props["api.alsa.pcm.card"] // .info.props["api.alsa.card"])|tostring)=="1" and .info.state=="running")] | length==0' >/dev/null
+    [[ $(df -PB1 . | awk 'END{print $4}') -gt 2100000000 &&
+       $(df -PB1 /dev/shm | awk 'END{print $4}') -gt 1100000000 &&
+       $(awk '/MemAvailable/{print $2}' /proc/meminfo) -gt 1500000 ]]
+    lease=encodaurex-input-$(</proc/sys/kernel/random/uuid).service
+    systemd-run --user --quiet --unit="$lease" --property=RuntimeMaxSec=45min /usr/bin/pw-reserve -n Audio1 -a EncodAurexInput -p 100 -r
+    for ((i=0;i<80;i++)); do if reservation && idle; then break; fi; sleep .1; done
+    reservation && idle || fail audio1-busy
+    amixer -c V3 contents >mixer.before
+    printf '%s  mixer.before\n' 4b219d2969cd975734eff24072291a78cabf4652da7a45e22af867c8abc22b12 | sha256sum --quiet -c -
+    cp mixer.before "$guard/mixer.before"; cat /proc/sys/kernel/random/boot_id >"$guard/boot"
+    renew
+    ctl 'Speaker Playback Volume' '0,0'
+    ctl 'Left Input Boost Mixer LINPUT3 Volume' 3
+    ctl 'Right Input Boost Mixer RINPUT3 Volume' 3
+    amixer -c V3 contents >mixer.active
+    printf '%s  mixer.active\n' fb3a7b95fbd4ccc19692627ce791914990fca82fc15f4b2ed163e44a2e697918 | sha256sum --quiet -c -
+    reservation && idle || fail audio1-busy
+    spool=$(mktemp -d /dev/shm/encodaurex-s32.XXXXXXXX)
+else
+    spool=$(mktemp -d "$run/spool.XXXXXXXX")
+fi
+receipt primary.location "$spool/primary.wav"
+receipt supervisor.pid "$$"
+truncate -s 8 "$spool/frames"
+"$worker" "$worker_mode" "$spool/primary.wav" "$worker_test" >worker.log 2>&1 & input_pid=$!
+for ((i=0;i<100;i++)); do [[ -s $spool/primary.wav ]] && break; kill -0 "$input_pid" || fail startup; sleep .03; done
+[[ -s $spool/primary.wav ]] || fail no-header
+nice -n 5 tail -c +1 --pid="$input_pid" -s .05 -f "$spool/primary.wav" >capture.part 8>&- & copy_pid=$!
+started=$SECONDS; moved=$SECONDS; prev_hw=0; prev_disk=0; prev_saved=0; playing_at=-1
+reason=running
+while :; do
+    [[ ! -e abort ]] || fail operator-abort
+    if (( ! fixture )); then
+        acknowledged || fail guard-lost
+        if (( SECONDS-issued >= 12 )); then renew; fi
+        [[ $(<"$output") == closed ]] || fail playback-open
+        status=$(<"$capture")
+        [[ $status != *XRUN* ]] || fail input-xrun
+        hw=0
+        if [[ $status == *'state: RUNNING'* ]]; then
+            [[ $(awk '/owner_pid/{print $NF}' <<<"$status") == "$input_pid" ]] || fail wrong-pcm-owner
+            hw=$(awk '/hw_ptr/{print $NF}' <<<"$status")
+            [[ $hw =~ ^[0-9]+$ ]] || fail invalid-hardware-counter
+        fi
+    else hw=$(frame_count); fi
+    saved=$(frame_count); disk=$(stat -c %s capture.part)
+    # An ARMED witness needs consecutive polls with hardware, writer and board disk advancing.
+    if ((hw > prev_hw && saved > prev_saved && disk > prev_disk)); then
+        moved=$SECONDS
+        if [[ ! -e armed ]] && ((prev_hw > 0 && prev_disk > 44)) &&
+           ((fixture || (hw >= 576000 && saved >= 576000 && disk >= 4608044))); then
+            receipt armed "$(utc) previous_hw=$prev_hw hw=$hw previous_saved=$prev_saved saved=$saved previous_disk=$prev_disk disk=$disk"
+        fi
+    fi
+    printf '%s\t%s\t%s\t%s\n' "$(utc)" "$hw" "$saved" "$disk" >>progress.tsv
+    prev_hw=$hw; prev_disk=$disk; prev_saved=$saved
+    kill -0 "$input_pid" 2>/dev/null && kill -0 "$copy_pid" 2>/dev/null || fail worker-or-copy-exited
+    ((SECONDS-moved < 5)) || fail input-or-copy-stalled
+    if [[ -s playing && $playing_at == -1 ]]; then playing_at=$SECONDS; fi
+    if [[ -s protected-tail && $playing_at != -1 ]]; then reason=protected-tail; break; fi
+    ((playing_at >= 0 || SECONDS-started < 300)) || fail no-play-relay
+    ((playing_at < 0 || SECONDS-playing_at < 1980)) || fail missing-protected-tail
+    ((SECONDS-started < 2300)) || fail acquisition-time-limit
+    sleep .2
+done

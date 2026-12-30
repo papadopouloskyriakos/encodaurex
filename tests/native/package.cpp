@@ -24,6 +24,7 @@ void audit(const fs::path &root) {
                                   "bin/encodaurex-benchmark-inference",
                                   "lib/libencodaurex-decode.so",
                                   "libexec/bench-io",
+                                  "libexec/encodaurex-isolated-s32",
                                   "libexec/encodaurex-frequency-lease",
                                   "libexec/encodaurex-thermal-lease",
                                   "libexec/encodaurex-npu-guard",
