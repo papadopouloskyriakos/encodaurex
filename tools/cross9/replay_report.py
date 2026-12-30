@@ -83,7 +83,7 @@ def main():
                   play['mode'] == 'clocked-software-sink' and
                   play['hold_frames'] == play['missing_source_frames'] == 0)
     report = dict(edition=rx['edition'], paced_input=args.paced, source_complete=complete,
-                  continuous_at_tape_speed=continuous, receiver_exit=args.receiver_exit,
+                  continuous_at_tape_speed=continuous if args.paced else None, receiver_exit=args.receiver_exit,
                   player_exit=args.player_exit, reason=rx['reason'], player_reasons=play['reasons'],
                   source_bytes=play['source_bytes'], source_sha256=play['source_sha256'],
                   controls=len(play['controls']), receiver_wall_s=rx['wall_s'],
@@ -100,7 +100,8 @@ def main():
                       json.loads((args.pcm/'events.json').read_text()) if e['event']=='hold'), default=0.),
                   missing_source_frames=play['missing_source_frames'], pcm=measurement)
     print(json.dumps(report, indent=2, allow_nan=False))
+    return 0 if (continuous if args.paced else complete) else 3
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())

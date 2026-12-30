@@ -21,6 +21,8 @@ def pcm(directory):
 
 
 def main():
+    if not __debug__:
+        raise RuntimeError('qualification requires Python assertions')
     p = argparse.ArgumentParser(description=__doc__)
     for name in ('groups', 'model', 'out'):
         p.add_argument(name, type=Path)
