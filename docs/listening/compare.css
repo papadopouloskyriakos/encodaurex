@@ -8,6 +8,10 @@ nav span a { font-weight: 500; }
 .quick h2 { font: 500 clamp(1.5rem, 3.2vw, 2rem)/1.12 Georgia, serif; letter-spacing: -.025em; }
 .quick-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem 1.5rem; margin: .85rem 0; }
 .quick-pair h3, .programme h3 { font-size: 1rem; margin: 0 0 .35rem; }
+.start-audio { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .6rem .9rem; border: 1px solid #476753; border-radius: .35rem; background: #fffdf7; color: #233b32; font: 650 .96rem/1.2 system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+.start-audio::before { content: ""; width: 0; height: 0; border-block: .31em solid transparent; border-left: .5em solid currentColor; }
+.start-audio:hover { border-color: #233b32; }
+.quick-pair > div:first-child .start-audio { background: #24533f; color: #fffdf7; }
 .quick-links { display: flex; flex-wrap: wrap; gap: .45rem 1.4rem; font-size: .95rem; font-weight: 650; }
 .programme { padding: 1.45rem 0; border-top: 1px solid #c8beb0; scroll-margin-top: 1rem; }
 .programme-credits { margin-top: .9rem; border-top: 0; padding: 0; }
@@ -68,8 +72,4 @@ nav span a { font-weight: 500; }
   .intro .lead p, .intro .quick p { line-height: 1.4; }
   .quick { padding: .8rem; }
   .quick-pair { gap: .45rem; }
-}
-@media (max-width: 21.5rem) {
-  .quick-pair > div { display: grid; grid-template-columns: 6.4rem minmax(0, 1fr); gap: .3rem; align-items: center; }
-  .quick-pair h3 { font-size: .91rem; margin: 0; }
 }
