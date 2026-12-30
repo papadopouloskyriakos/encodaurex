@@ -1,0 +1,72 @@
+{
+  "edition": 1832066059,
+  "physical_write_count": 1,
+  "read04": {
+    "scope": "Fourth playback of the same recording, prospective frozen offline r1",
+    "capture_frames": 87595024,
+    "sample_rate_hz": 48000,
+    "channels": 2,
+    "sample_format": "S32_LE",
+    "capture_xruns": 0,
+    "mirror_exact": true,
+    "post_end2_frames": 608668,
+    "max_successful_read_interval_ms": 94.552,
+    "min_sampled_free_ring_frames": 12208,
+    "hardware_ring_frames": 16384,
+    "min_sampled_free_ring_ms": 254.333,
+    "control_count": 19,
+    "blocks_complete": 122,
+    "crc_valid_coded_rows": 21180,
+    "direct_source_rows": 18003,
+    "repaired_source_rows": 153,
+    "min_spare_coded_rows": 1,
+    "weakest_block_inclusive": [
+      133,
+      139
+    ],
+    "ordered_bytes": 6681408,
+    "wrong_bytes": 0,
+    "missing_bytes": 0,
+    "ordered_sha256": "6fd0a1a5b5f483f16e595dd26af555ed144ae2f1a85b757af80505b610007a54",
+    "sealed_runner_sha256": "cd3503bfa18a61eff4d31e41b38680ff8bf0966f344dc356498c9d41e738c493",
+    "closed_adc_sha256": "ce9f155bd63107be56850013677102302715200ee9245a82fda8087cb27216b9"
+  },
+  "host_progressive_test": {
+    "scope": "Unpaced saved read04 WAV, progressive input windows, 10 host workers",
+    "end_controls": [
+      60017,
+      60018
+    ],
+    "crc_valid_coded_rows": 21180,
+    "blocks": 122,
+    "primary_group_releases": 1026,
+    "block_stage_group_releases": 42,
+    "ordered_bytes": 6681408,
+    "ordered_sha256": "6fd0a1a5b5f483f16e595dd26af555ed144ae2f1a85b757af80505b610007a54",
+    "elapsed_s": 252.194741
+  },
+  "board_prefix_test": {
+    "scope": "Paced file-fed demodulation on the Cubie, zero hardware audio endpoints used by receiver",
+    "adc_frame_interval_half_open": [
+      4000000,
+      5040000
+    ],
+    "workers": 5,
+    "available_cores": 6,
+    "protected_starts": [
+      60000,
+      60001
+    ],
+    "release_count": 9,
+    "crc_valid_coded_rows": 180,
+    "released_bytes": 56304,
+    "released_bytes_sha256": "408ab7d79281d83f3f955d97a11712dbd88af90ec15c92fa6d50c2f77fc00d3b",
+    "wall_seconds": 40.6061,
+    "worker_cpu_seconds": 35.858,
+    "max_sampled_input_lag_s": 16.33,
+    "first_group_release_wall_s": 27.540937,
+    "clock_s": 21.666666666666668,
+    "outcome": "Partial by planned input cut",
+    "hardware_xruns": null
+  }
+}

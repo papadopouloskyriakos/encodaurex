@@ -31,6 +31,8 @@ remain open. Use the validation results to guide those decisions.
 
 One physical TDK B-60 Side A read returned the complete sealed file at 23.43757 kb/s with offline S16 recovery. The next gate is three independently recorded writes across at least two tapes with the receiver frozen in advance. The project will score ordered file equality, correction margin and elapsed rate on each read. A reproducible receiver package and a causal implementation are separate engineering milestones. [Bench evidence and next experiments](TDK-FULL-SIDE.md#next-experiments)
 
+The five-layer Mozart recording now has a prospective exact read with frozen r1. Multi-write and multi-tape qualification remain open. [Repeat-read measurements](MOZART-SIDE-A.md#repeat-reads-of-the-same-recording)
+
 ### Live Tape
 
 **The 40 s physical pilot decoded live to a software clock. Full-side wired playback remains under qualification.** On the Wagner edition, the full offline reconstruction matched the codec reference. A complete clocked replay of the saved ADC signal through the real HAT had 15.920 s of holds and three driver XRUNs. [Side B validation](WAGNER-SIDE-B.md) The [paced WAV receiver](NATIVE-BENCH.md#file-only-prototypes) emits audio before EOF. The target is to read cassette audio continuously in real time through
@@ -41,7 +43,7 @@ The user-selectable **Live Tape** mode, also labelled **0% additional buffering*
 means zero deliberate startup reserve. Output starts as soon as the first
 verified, decodable audio is ready. Required packet and FEC buffering, codec
 buffering and audio-device buffering remain, so this is not zero latency.
-Retain buffered playback as an option.
+Retain buffered playback as an option. For five-layer Mozart the next gate is a paced, full-side Cubie replay that includes progressive demodulation, outer repair, FP32 rendering and a clocked sink. Measure each stage and the combined run before choosing the reserve. [First measured Cubie receive block](MOZART-SIDE-A.md#progress-toward-playback-at-tape-speed)
 
 Candidate presets are **Low latency** at about 2 seconds, **Balanced** at about
 5 seconds and **Protected** at about 24 seconds of deliberate startup reserve.

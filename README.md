@@ -15,7 +15,7 @@ you turn the cassette over.
 
 One write and one playback of a 30-minute TDK B-60 side brought back **28:55.903 of stereo Mozart**. An offline receiver with targeted blind retries recovered all **6,681,408 ordered bytes**, 122/122 blocks and 19/19 controls. The fresh five-layer render matched the pre-write encoded WAV across all **83,323,353 stereo frames**. Both recording and capture logged zero XRUNs.
 
-The transport carried **34.999 kb/s** during payload bursts and **29.695 kb/s** over the complete 1,800-second master. The music codec carries five nominal 6 kb/s layers. Full-side real-time five-layer playback on the Cubie is the next playback test.
+The transport carried **34.999 kb/s** during payload bursts and **29.695 kb/s** over the complete 1,800-second master. The music codec carries five nominal 6 kb/s layers. A fourth playback of the same recording independently returned all 6,681,408 bytes with the receiver frozen before PLAY. The capture logged zero overruns. A paced Cubie receiver check has reached the first repair block. Full-side five-layer playback at tape speed remains open. [Repeat reads and player measurements](docs/MOZART-SIDE-A.md#repeat-reads-of-the-same-recording)
 
 **[Play five-layer Mozart](https://papadopouloskyriakos.github.io/encodaurex)** · [Full programme and Source](https://papadopouloskyriakos.github.io/encodaurex/#programme) · **[Compare two 30 kb/s encoders blind](https://papadopouloskyriakos.github.io/encodaurex/#compare)** · [Physical verification and rate measurements](docs/MOZART-SIDE-A.md) · [Recording credits](docs/listening/CREDITS.md)
 
@@ -211,6 +211,7 @@ hardware evidence.
 | First sustained INT16 attempt | [591.68-second trial](docs/SUSTAINED.md), stopped by the 80 °C guard without reaching equilibrium |
 | Lower A76 ceiling | [1083.81-second cap trial](docs/FREQUENCY.md), gapless in that window but without final equilibrium |
 | Clocked NPU playback and HDMI drain | [30-minute profile validation](docs/PLAYBACK.md), with the gap and restoration caveats above |
+| 30 December 2026 · Mozart Side A | [Five-layer audio, four physical reads and the Cubie playback gate](docs/MOZART-SIDE-A.md) |
 | 28–29 December 2026 · full TDK side | [Physical setup, four receiver grades, rates and next tests](docs/TDK-FULL-SIDE.md) |
 
 ## Two channels, one stream
