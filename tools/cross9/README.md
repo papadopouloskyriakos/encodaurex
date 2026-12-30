@@ -1,6 +1,6 @@
 # Receive and play a five-layer Mozart capture
 
-This development checkout has two file inputs for different measurements. The cold receiver grades a complete physical read. The progressive receiver feeds checked source groups to a music consumer as samples become available. Both accept 48 kHz stereo signed 32-bit PCM WAV. The progressive reader expects the canonical 44-byte PCM header produced by the [capture supervisor](../../docs/SIDE-CAPTURE.md).
+The cold receiver grades a complete physical read. The progressive receiver feeds checked source groups to a music consumer as samples become available. Both accept 48 kHz stereo signed 32-bit PCM WAV. The progressive reader expects the canonical 44-byte PCM header produced by the [capture supervisor](../../docs/SIDE-CAPTURE.md).
 
 ## Grade a closed capture
 
@@ -31,7 +31,7 @@ python3 tools/cross9/stream.py "$adc" "$group_dir" --edition 1832066059 \
 
 Set `group_dir` to a new directory name. Keep the event log outside that directory. The paced reader exposes samples at 48,000 stereo frames per second. Omitting `--paced` measures unpaced file processing. Use `--start-frame` and `--stop-frame` for a bounded test. A cut before the terminals gives a partial result. On a growing mirror, `--closed-flag` follows file growth until the producer creates the indicated flag. The receiver limits read windows and checks for excess lag or stalled input.
 
-Groups with all 17 checked systematic rows can be released in order immediately. A gap can delay release until the outer block has enough checked rows for repair. Workers can start up to three groups of the next block while finishing the current one. All releases stay in tape order. The final event records both ENDs when present, the ordered byte count, digest, elapsed time and completion status. A consumer can use earlier verified groups before this archival decision.
+Groups with all 17 checked systematic rows can be released in order immediately. A gap can delay release until the outer block has enough checked rows for repair. Workers can start up to three groups of the next block while finishing the current one. The progressive equalizer first tries a single-precision weighted fit. A group with fewer than 20 checked packets also gets the cold receiver’s double-precision fit on the original observations. The receiver reconciles checked packets from both fits before outer repair. All releases stay in tape order. The final event records both ENDs when present, the ordered byte count, digest, elapsed time and completion status. A consumer can use earlier verified groups before this archival decision.
 
 ## Replay a whole side
 
@@ -48,13 +48,19 @@ python3 tools/cross9/replay_report.py "$run/groups" "$run/pcm" "$reference_wav" 
   --receiver-exit "${status[0]}" --player-exit "${status[1]}" > "$run/report.json"
 ```
 
-On the qualified Cubie A7Z, use the file replay supervisor with a Python environment containing the receiver and player dependencies. It requires closed capture and playback endpoints, samples all eight temperature zones and records both exit statuses in `guard.json`. Its profile reserves a performance core for control reception, the other performance core for music and six cores for group decoding. The startup reserve is 24 seconds.
+On the qualified Cubie A7Z, use the file replay supervisor with a Python environment containing the receiver and player dependencies. It requires closed capture and playback endpoints, samples all eight temperature zones and records both exit statuses in `guard.json`. One performance core runs the FP32 decoder. Seven lower-priority receive workers use the other cores, sharing the coordinator’s performance core when it has spare time. The startup reserve is 24 seconds.
 
 ```sh
 python3 tools/cross9/replay_cubie.py "$adc" "$new_run" --edition 1832066059 --model "$model"
 ```
 
-Run `replay_report.py` wherever the comparison WAV is available. Use the board's `groups/events.jsonl`, `pcm` directory and exit statuses. Receiver times start when the input opens. Player times start after model setup. The report measures first source, first PCM, first playback, maximum sampled input lag, queue depth, zero holds, missing programme frames and final drain. PCM comparison uses the original programme timeline, checks the file digest and verifies the position, duration and silence of each extra hold. A partial source or a discontinuous paced run produces a report and exit 3. Numerical error is reported in PCM16 counts and decibels. [Full-side results](../../docs/MOZART-SIDE-A.md#progress-toward-playback-at-tape-speed)
+The installed operator command supplies the verified model and Python dependencies.
+
+```sh
+encodaurex-cross9-replay "$adc" "$new_run" --edition 1832066059
+```
+
+Run `replay_report.py` wherever the comparison WAV is available. Use the board's `groups/events.jsonl`, `pcm` directory and exit statuses. Receiver times start when the input opens. Player times start after model setup. The report measures first source, first PCM, first playback, maximum sampled input lag, queue depth, zero holds, missing programme frames and final drain. PCM comparison uses the original programme timeline, checks the file digest and verifies the position, duration and silence of each extra hold. A full-side pass requires the entire reference programme within four PCM16 counts per channel sample and, on a paced run, zero hold frames. A failed grade saves the measurements and returns exit 3. The report includes SNR and counts late 10 ms file writes. Physical output needs a separate underrun measurement. [Full-side results](../../docs/MOZART-SIDE-A.md#progress-toward-playback-at-tape-speed)
 
 ## Reproduce the weak-block comparison
 

@@ -16,7 +16,7 @@ def measure_pcm(directory, reference, play):
     holds = [event for event in events if event['event'] == 'hold']
     fence = play['omitted_by_restart_frames']
     signal_energy = error_energy = 0.
-    peak = different = compared = hold_frames = 0
+    peak = different = outside_tolerance = compared = hold_frames = 0
     digest = hashlib.sha256()
     with wave.open(str(directory/'accepted.wav')) as actual, wave.open(str(reference)) as ref:
         for wav in (actual, ref):
@@ -41,6 +41,7 @@ def measure_pcm(directory, reference, play):
                 error_energy += np.dot(delta, delta)
                 peak = max(peak, int(np.max(abs(delta))))
                 different += int(np.count_nonzero(delta))
+                outside_tolerance += int(np.count_nonzero(abs(delta) > 4))
                 compared += count
             if event is not None:
                 count = event['frames']
@@ -53,6 +54,8 @@ def measure_pcm(directory, reference, play):
                 play['missing_source_frames'] + play['received_music_frames'], 'PCM frame accounting')
         require(digest.hexdigest() == play['accepted_s16le_sha256'], 'accepted PCM digest mismatch')
         return dict(output_frames=total, aligned_frames=compared, reference_frames=ref.getnframes(),
+                    omitted_by_restart_frames=fence, samples_outside_four_counts=outside_tolerance,
+                    within_four_counts=(not outside_tolerance) if compared else None,
                     unplayed_reference_frames=ref.getnframes()-ref.tell(), hold_frames=hold_frames,
                     differing_channel_samples=different, peak_pcm16_counts=peak,
                     exact_pcm=not different, snr_db=10*math.log10(signal_energy/error_energy)
@@ -78,11 +81,16 @@ def main():
             and play['source_sha256'] == rx['sha256'], 'producer and consumer receipts disagree')
     measurement = measure_pcm(args.pcm, args.reference, play)
     complete = (args.receiver_exit == args.player_exit == 0 and rx['complete'] is True and
-                play['outcome'] == 'COMPLETE' and measurement['unplayed_reference_frames'] == 0)
-    continuous = (complete and not play['omitted_by_restart_frames'] and args.paced and
+                play['outcome'] == 'COMPLETE')
+    whole_audio = (measurement['aligned_frames'] == measurement['reference_frames'] and
+                   measurement['within_four_counts'] is True and play['missing_source_frames'] == 0)
+    continuous = (complete and whole_audio and args.paced and
                   play['mode'] == 'clocked-software-sink' and
-                  play['hold_frames'] == play['missing_source_frames'] == 0)
+                  play['hold_frames'] == 0)
+    events = json.loads((args.pcm/'events.json').read_text())
+    start = next((e['since_start_s'] for e in events if e['event']=='start'), None)
     report = dict(edition=rx['edition'], paced_input=args.paced, source_complete=complete,
+                  full_pcm_within_four_counts=whole_audio,
                   continuous_at_tape_speed=continuous if args.paced else None, receiver_exit=args.receiver_exit,
                   player_exit=args.player_exit, reason=rx['reason'], player_reasons=play['reasons'],
                   source_bytes=play['source_bytes'], source_sha256=play['source_sha256'],
@@ -91,16 +99,17 @@ def main():
                   max_sampled_input_lag_s=rx['max_input_lag_s'] if args.paced else None,
                   first_source_player_s=delivery.get('available_s'), decoder_setup_s=play['decoder_setup_s'],
                   first_pcm_ready_s=play['first_pcm_ready_s'], first_play_s=play['first_play_s'],
+                  first_pcm_after_observed_start_s=play['first_pcm_ready_s']-start
+                  if start is not None and play['first_pcm_ready_s'] is not None else None,
                   startup_reserve_s=play['startup_reserve_s'], drained_s=play['drained_s'],
                   peak_queue_segments=play['peak_queued_segments'],
                   max_clock_wakeup_late_s=play['max_clock_wakeup_late_s'],
                   wakeups_over_one_period=play['wakeups_over_one_period'],
                   decoded_segments=play['decoded_segments'], hold_events=play['hold_events'],
-                  longest_hold_s=max((e['frames']/RATE for e in
-                      json.loads((args.pcm/'events.json').read_text()) if e['event']=='hold'), default=0.),
+                  longest_hold_s=max((e['frames']/RATE for e in events if e['event']=='hold'), default=0.),
                   missing_source_frames=play['missing_source_frames'], pcm=measurement)
     print(json.dumps(report, indent=2, allow_nan=False))
-    return 0 if (continuous if args.paced else complete) else 3
+    return 0 if (continuous if args.paced else complete and whole_audio) else 3
 
 
 if __name__ == '__main__':
