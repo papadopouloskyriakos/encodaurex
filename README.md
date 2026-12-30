@@ -17,7 +17,7 @@ One write and one playback of a 30-minute TDK B-60 side brought back **28:55.903
 
 The transport carried **34.999 kb/s** during payload bursts and **29.695 kb/s** over the complete 1,800-second master. The music codec carries five nominal 6 kb/s layers. Full-side real-time five-layer playback on the Cubie is the next playback test.
 
-**[Listen blind to three and five layers](https://papadopouloskyriakos.github.io/encodaurex/#compare)** · [Physical verification and rate measurements](docs/MOZART-SIDE-A.md) · [Recording credits](docs/listening/CREDITS.md)
+**[Play five-layer Mozart](https://papadopouloskyriakos.github.io/encodaurex)** · [Full programme and Source](https://papadopouloskyriakos.github.io/encodaurex/#programme) · **[Listen blind to three and five layers](https://papadopouloskyriakos.github.io/encodaurex/#compare)** · [Physical verification and rate measurements](docs/MOZART-SIDE-A.md) · [Recording credits](docs/listening/CREDITS.md)
 
 > **Earlier Side A result · 23.43757 kb/s from the operator’s PLAYING report to the reported side end.** One write and one playback of TDK B-60 Side A on 28–29 December 2026 yielded **5,348,880 ordered bytes**. The experimental receiver decoded the saved stereo recording offline. The file matched its pre-recording SHA-256. The frozen receiver recovered 4,827,424 bytes, and the four-byte correction-margin target remains unmet.
 

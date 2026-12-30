@@ -3,11 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Hear three and five layers of Mozart from a physical cassette, compare two 30 kb/s stereo encoders, and play the original Wagner tape programme.">
-  <title>Mozart on cassette · EncodAurex listening room</title>
+  <title>35 kb/s on cassette · Five-layer Mozart · EncodAurex</title>
+  <meta name="description" content="Hear five-layer Mozart at 30 kb/s stereo. Offline recovery verified the full cassette side, with 34.999 kb/s during payload bursts and 29.695 kb/s averaged over 30 minutes.">
+  <link rel="canonical" href="https://papadopouloskyriakos.github.io/encodaurex/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="35 kb/s on cassette · Five-layer Mozart · EncodAurex">
+  <meta property="og:description" content="Play the 28:55 five-layer stereo programme recovered offline from tape, hear the Source, or compare three and five layers blind.">
+  <meta property="og:url" content="https://papadopouloskyriakos.github.io/encodaurex/">
+  <meta property="og:image" content="https://papadopouloskyriakos.github.io/encodaurex/img/encodaurex-tape-bench.jpg">
+  <meta property="og:image:alt" content="The AUREX cassette deck and stereo audio board used for the tape test">
   <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="listening/compare.css">
-  <script src="listening/compare.js" defer></script>
+  <link rel="stylesheet" href="listening/compare.css?v=2">
+  <script src="listening/compare.js?v=2" defer></script>
   <style>
     :root { color-scheme: light; font-family: system-ui, sans-serif; color: #201d18; background: #faf7ef; }
     * { box-sizing: border-box; }
@@ -51,11 +58,53 @@
 </head>
 <body>
 <main>
-  <nav aria-label="Project"><a href="https://github.com/papadopouloskyriakos/encodaurex">EncodAurex</a><span><a href="#compare">Blind comparison</a> · <a href="#wagner">Wagner archive</a></span></nav>
+  <nav aria-label="Project"><a href="https://github.com/papadopouloskyriakos/encodaurex">EncodAurex</a><span><a href="#programme">Full Mozart</a> · <a href="#compare">Blind comparison</a> · <a href="#wagner">Wagner archive</a></span></nav>
   <header class="intro">
-    <div><p class="eyebrow">TDK B-60 · Side A · 30 December 2026</p><h1>Mozart on cassette</h1><p>One write, one playback. All five layers of a 28:55.903 stereo programme came back from tape. The offline render matched the encoded reference to the last sample.</p><p><a href="https://github.com/papadopouloskyriakos/encodaurex/blob/main/docs/MOZART-SIDE-A.md">Read the physical measurements</a></p></div>
+    <div class="lead">
+      <p class="eyebrow">TDK B-60 · Side A · 30 December 2026</p>
+      <h1>35 kb/s on cassette</h1>
+      <p>The tape carried <strong>34.999 kb/s</strong> during payload bursts and <strong>29.695 kb/s</strong> averaged over the whole 30-minute side. After one write and one playback, offline recovery verified every byte. <a href="https://github.com/papadopouloskyriakos/encodaurex/blob/main/docs/MOZART-SIDE-A.md">Measurements</a></p>
+    </div>
     <img src="img/encodaurex-tape-bench.jpg" width="1920" height="1080" alt="The AUREX cassette deck connected to the Cubie audio board on the test bench">
+    <section class="quick" aria-labelledby="quick-title">
+      <h2 id="quick-title">Five-layer Mozart · 30 kb/s stereo audio</h2>
+      <p>Hear the opening 20 seconds of Sonata K. 311. The five music layers carry 6 kb/s each.</p>
+      <div class="quick-pair">
+        <div><h3 id="quick-five-title">Play five-layer tape decode</h3>
+          <audio id="quick-five" aria-labelledby="quick-five-title" controls preload="none" src="listening/clips/mozart-k311-30.flac"></audio></div>
+        <div><h3 id="quick-source-title">Play Source</h3>
+          <audio id="quick-source" aria-labelledby="quick-source-title" controls preload="none" src="listening/clips/mozart-k311-source.flac"></audio></div>
+      </div>
+      <p class="quick-links"><a href="#programme">Full programme · 28:55</a> <a href="#compare">Compare blind</a></p>
+    </section>
   </header>
+  <section id="programme" class="programme" aria-labelledby="programme-title">
+    <div class="section-heading"><h2 id="programme-title">The full Mozart programme</h2></div>
+    <p>Six performances, 28:55.903. Switch between the tape decode and the encoder input at the same point.</p>
+    <div class="players">
+      <div class="player"><h3 id="full-five-title">Five-layer tape decode · 30 kb/s</h3>
+        <audio id="full-five" aria-labelledby="full-five-title" controls preload="none" src="https://github.com/papadopouloskyriakos/encodaurex/releases/download/mozart-side-a-1832066059/mozart-side-a-five-layer.flac"></audio>
+        <div class="files"><a href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/mozart-side-a-1832066059/mozart-side-a-five-layer.flac">Download five-layer FLAC · 80.4 MB</a></div>
+      </div>
+      <div class="player"><h3 id="full-source-title">Source · original encoder input</h3>
+        <audio id="full-source" aria-labelledby="full-source-title" controls preload="none" src="https://github.com/papadopouloskyriakos/encodaurex/releases/download/mozart-side-a-1832066059/mozart-side-a-source.flac"></audio>
+        <div class="files"><a href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/mozart-side-a-1832066059/mozart-side-a-source.flac">Download Source FLAC · 97.1 MB</a></div>
+      </div>
+    </div>
+    <details class="programme-credits"><summary>Track times, recording credits &amp; licence</summary>
+      <p>Wolfgang Amadeus Mozart, played on Yamaha Disklavier pianos at the International Piano-e-Competition. Times mark the start of each performance on the programme clock.</p>
+      <ol>
+        <li><span class="track-time">0:00</span> Sonata in B-flat major, K. 333, I · Kociuban, 2008</li>
+        <li><span class="track-time">5:00</span> Sonata in C minor, K. 457, I · Denisova, 2008</li>
+        <li><span class="track-time">8:51</span> Sonata in D major, K. 284, I · Tario, 2008</li>
+        <li><span class="track-time">13:20</span> Sonata in D major, K. 576, I · Ko, 2008</li>
+        <li><span class="track-time">17:17</span> Rondo in A minor, K. 511 · competitor 05, round 1, 2011</li>
+        <li><span class="track-time">25:40</span> Sonata in D major, K. 311, I · competitor 07, round 1, 2011</li>
+      </ol>
+      <p>The four surnames come from the paired 2008 MIDI takes. The two 2011 credits use the catalogue’s competitor numbers. Google LLC makes these MAESTRO v3.0.0 recordings available under CC BY-NC-SA 4.0. Hawthorne et al., ICLR 2019. <a href="https://magenta.tensorflow.org/datasets/maestro">Dataset</a> · <a href="https://openreview.net/forum?id=r1lYRjC9F7">Paper</a></p>
+      <p>EncodAurex joined six complete recordings at 48 kHz with a common −3 dB trim and 10 ms edge fades. The tape version adds five-layer codec processing and offline reconstruction. Both full FLACs retain the sealed programme levels and carry the same licence. <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a> · <a href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/mozart-side-a-1832066059/Mozart-programme-credits.md">Recording IDs and checksums</a></p>
+    </details>
+  </section>
   <section id="compare" class="comparison" aria-labelledby="compare-title">
     <div class="section-heading">
       <div><p class="eyebrow">Headphone comparison</p><h2 id="compare-title">Which version would you keep?</h2></div>
@@ -66,7 +115,7 @@
     <p id="piece-info">First movement, 0:00–0:20. The three- and five-layer decodes use the recovered Side A tokens.</p>
     <div id="blind-controls" hidden>
       <fieldset class="round-modes"><legend class="sr-only">Comparison</legend>
-        <button type="button" data-mode="layers" aria-pressed="true">3 vs 5 layers</button>
+        <button type="button" data-mode="layers" aria-pressed="true">3 vs 5 layers · 18 / 30 kb/s</button>
         <button type="button" data-mode="equal" aria-pressed="false">Two 30 kb/s encoders</button>
       </fieldset>
       <div class="desk">
@@ -106,19 +155,19 @@
     </details>
   </section>
   <section id="wagner" aria-labelledby="wagner-title">
-    <p class="eyebrow">TDK B-60 · Side B</p><h2 id="wagner-title">Wagner on cassette</h2>
+    <p class="eyebrow">Earlier recording · TDK B-60 · Side B</p><h2 id="wagner-title">Wagner archive · 18 kb/s stereo</h2>
     <p>Compare the original stereo programme with the music recovered from TDK Side B. Both versions run for 28 minutes and 41 seconds.</p>
   <div class="players">
     <section id="original" class="player" aria-labelledby="original-title">
       <h2 id="original-title">Original WAV</h2>
       <p>The 48 kHz stereo master used as the encoder input.</p>
-      <audio id="original-audio" controls preload="metadata" aria-label="Play the original Wagner recording" src="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-side-b-original-48k.wav"></audio>
+      <audio id="original-audio" controls preload="none" aria-label="Play the original Wagner recording" src="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-side-b-original-48k.wav"></audio>
       <div class="files"><a href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-side-b-original-48k.wav">Open original WAV</a></div>
     </section>
     <section id="tape" class="player" aria-labelledby="tape-title">
-      <h2 id="tape-title">Tape decode · 18 kb/s</h2>
+      <h2 id="tape-title">Wagner tape decode · 18 kb/s</h2>
       <p>One continuous offline decode of all 12 stereo EnCodec codebooks recovered from tape. The three layers carry about 6 kb/s each.</p>
-      <audio id="tape-audio" controls preload="metadata" aria-label="Play the three-layer Wagner tape decode" src="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-offline-tape-reconstruction.wav"></audio>
+      <audio id="tape-audio" controls preload="none" aria-label="Play the three-layer Wagner tape decode" src="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-offline-tape-reconstruction.wav"></audio>
       <div class="files"><a href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-offline-tape-reconstruction.wav">Open decoded WAV</a></div>
     </section>
   </div>
@@ -146,11 +195,10 @@
   </section>
 </main>
 <script>
-  const players = Array.from(document.querySelectorAll("audio"));
+  const wagnerPlayers = document.querySelectorAll("#wagner audio");
   const match = document.getElementById("match");
   const status = document.getElementById("status");
   const pendingSeek = new WeakMap();
-  let active;
   function seek(player, seconds) {
     if (player.readyState < HTMLMediaElement.HAVE_METADATA) {
       pendingSeek.set(player, seconds);
@@ -161,20 +209,30 @@
       player.currentTime = Math.min(seconds, player.duration);
     }
   }
-  for (const player of players) {
-    player.addEventListener("loadedmetadata", () => {
-      if (pendingSeek.has(player)) seek(player, pendingSeek.get(player));
-    });
-    player.addEventListener("play", () => {
-      const previous = active;
-      active = player;
-      if (previous && previous !== player) {
-        const position = previous.currentTime;
-        previous.pause();
-        if (match.checked && !previous.ended) seek(player, position);
-      }
-      status.textContent = "";
-    });
+  // Keep a separate position for each pair of recordings.
+  function pairPlayers(players, shouldMatch) {
+    let active;
+    for (const player of players) {
+      player.addEventListener("loadedmetadata", () => {
+        if (pendingSeek.has(player)) seek(player, pendingSeek.get(player));
+      });
+      player.addEventListener("play", () => {
+        if (player.paused) return;
+        if (active && active !== player && !active.ended && shouldMatch()) {
+          seek(player, active.currentTime);
+        }
+        active = player;
+        for (const other of document.querySelectorAll("audio")) {
+          if (other !== player && !other.paused) other.pause();
+        }
+      });
+    }
+  }
+  pairPlayers(document.querySelectorAll(".quick audio"), () => true);
+  pairPlayers(document.querySelectorAll("#programme audio"), () => true);
+  pairPlayers(wagnerPlayers, () => match.checked);
+  for (const player of wagnerPlayers) {
+    player.addEventListener("play", () => { status.textContent = ""; });
     player.addEventListener("error", () => {
       const name = player.id === "tape-audio" ? "tape decode" : "original";
       status.textContent = "The " + name + " could not load. Use its WAV link to open the recording.";
@@ -182,7 +240,7 @@
   }
   document.getElementById("passage").addEventListener("change", (event) => {
     if (!event.target.value) return;
-    for (const player of players) seek(player, Number(event.target.value));
+    for (const player of wagnerPlayers) seek(player, Number(event.target.value));
   });
   document.getElementById("options").hidden = false;
 </script>

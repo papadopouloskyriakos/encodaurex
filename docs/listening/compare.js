@@ -9,7 +9,7 @@
   const vote = get("vote");
   const reveal = get("reveal");
   const canvas = get("wave");
-  const wagner = document.querySelectorAll("#wagner audio");
+  const nativePlayers = document.querySelectorAll("audio");
   const rounds = new Map();
   const buffers = new Map();
   const editions = {
@@ -136,7 +136,7 @@
     const r = round();
     const key = piece.value;
     if (offset >= duration) offset = 0;
-    for (const player of wagner) player.pause();
+    for (const player of nativePlayers) player.pause();
     loading = true;
     showTime();
     get("clip-status").textContent = "Loading the comparison…";
@@ -192,7 +192,7 @@
   }
 
   play.onclick = () => (loading || tracks.length) ? stop() : start();
-  for (const player of wagner) player.addEventListener("play", () => stop());
+  for (const player of nativePlayers) player.addEventListener("play", () => stop());
   document.querySelectorAll("[data-listen]").forEach(button => {
     button.onclick = () => selectChannel(button.dataset.listen);
   });
