@@ -1,6 +1,6 @@
 # Validation
 
-On 30 December the five-layer Mozart Side A returned all 122 blocks and 19 controls from one physical read. The offline music render matched the complete pre-write encoded WAV. [Edition 1832066059 measurements](MOZART-SIDE-A.md)
+The first Mozart Side A read matched the complete pre-write codec render. On the fourth playback of that write, a receiver frozen before PLAY recovered all 122 blocks and 19 controls with one spare row in the weakest block. Read03 remains a failed capture. The next software gate is sustained, paced five-layer reception and FP32 playback of the saved signal on the Cubie, followed separately by the physical wired test. [Edition 1832066059 measurements](MOZART-SIDE-A.md)
 
 The 28–29 December 2026 TDK B-60 Side A read verified all 5,348,880 ordered bytes offline. The original receiver grade, correction-margin miss, rate denominators and repeat criteria are in the [full-side test report](TDK-FULL-SIDE.md).
 

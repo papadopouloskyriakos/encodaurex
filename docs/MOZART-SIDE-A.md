@@ -16,6 +16,25 @@ All subsequent work used the same saved stereo input. The original frozen receiv
 
 The final receiver checked 20,896 of 21,360 coded rows directly. Outer repair brought all 18,156 ordered source rows back. Two blocks had exactly the minimum number of checked rows for repair. Repeating the read on other tapes and playing the full five-layer side in real time on the Cubie are the next tests. [Verification receipt and digests](results/mozart-side-a.json)
 
+## Repeat reads of the same recording
+
+All four playbacks used the same Side A write. The listening files above come from the first playback.
+
+| Playback | Physical input and offline result |
+| --- | --- |
+| 01 | The post-write receiver recovered every ordered byte after blind retries. |
+| 02 | The original frozen result recovered 92.79% of ordered bytes. A spacing retry reached 94.10%. A later standalone r1 run recovered the complete file from this read alone. |
+| 03 | Capture stopped after one input XRUN. The 455.916 ms interval between successful reads exceeded the 341.333 ms ring. Eight protected controls survived. The partial recording remains a failed full-side test. |
+| 04 | The isolated capture worker saved 87,595,024 stereo frames at 48 kHz, with zero XRUNs. The growing mirror matched and retained 608,668 frames after the second END. The largest successful-read interval was 94.552 ms and the smallest sampled ring headroom was 254.333 ms. |
+
+For read04, r1 was frozen before PLAY. Its first cold run checked **21,180 of 21,360 coded rows**, recovered 18,003 source rows directly and repaired 153 more. The weakest block, groups 133–139, had one spare coded row. The receiver sealed its blind assembly before reference comparison. All **122 blocks, 19 controls and 6,681,408 ordered bytes** matched. No fallback was needed. [Read04 measurement receipt](results/mozart-read04.json)
+
+### Progress toward playback at tape speed
+
+A development receiver releases a group's 17 systematic source rows once their packet and source CRCs check. If a row is missing, it waits for that block's outer repair. A separate final check covers the ordered digest and protected ENDs. On the workhorse, advancing windows of the saved read04 signal released 1,026 groups directly and the other 42 at block processing. All bytes matched in 252.19 seconds of unpaced processing with ten workers.
+
+A short Cubie test exposed 21.667 seconds of the same saved signal on a 48 kHz clock. Five receive workers checked both STARTs and all 180 coded rows of the first repair block. The 56,304 released bytes matched the sealed prefix. The run took 40.606 seconds including the deliberate input cut. The maximum sampled lag behind input was 16.330 seconds. This measured demodulation. The full-side test must also clock the FP32 music decoder, measure startup and holds, and drain the wired output. [Bench figures and test boundaries](results/mozart-read04.json)
+
 ## Three different rate measurements
 
 | Quantity | What the clock covers | Rate |
