@@ -11,7 +11,15 @@ cassettes. Imagine reading 40 seconds of music from 30 seconds of tape.
 The player could save the extra ten seconds in RAM and keep playing while
 you turn the cassette over.
 
-> **23.43757 kb/s of verified user data from one physical cassette side.** One write and one playback of TDK B-60 Side A on 28–29 December 2026 yielded **5,348,880 ordered bytes**. The experimental receiver decoded the saved stereo recording offline. The file matched its pre-recording SHA-256. The frozen receiver recovered 4,827,424 bytes, and the four-byte correction-margin target remains unmet.
+## Mozart made it back, five layers intact
+
+One write and one playback of a 30-minute TDK B-60 side brought back **28:55.903 of stereo Mozart**. An offline receiver with targeted blind retries recovered all **6,681,408 ordered bytes**, 122/122 blocks and 19/19 controls. The fresh five-layer render matched the pre-write encoded WAV across all **83,323,353 stereo frames**. Both recording and capture logged zero XRUNs.
+
+The transport carried **34.999 kb/s** during payload bursts and **29.695 kb/s** over the complete 1,800-second master. The music codec carries five nominal 6 kb/s layers. Full-side real-time five-layer playback on the Cubie is the next playback test.
+
+**[Listen blind to three and five layers](https://papadopouloskyriakos.github.io/encodaurex/#compare)** · [Physical verification and rate measurements](docs/MOZART-SIDE-A.md) · [Recording credits](docs/listening/CREDITS.md)
+
+> **Earlier Side A result · 23.43757 kb/s from the operator’s PLAYING report to the reported side end.** One write and one playback of TDK B-60 Side A on 28–29 December 2026 yielded **5,348,880 ordered bytes**. The experimental receiver decoded the saved stereo recording offline. The file matched its pre-recording SHA-256. The frozen receiver recovered 4,827,424 bytes, and the four-byte correction-margin target remains unmet.
 
 ## Listen to Wagner from a real cassette
 
@@ -273,3 +281,5 @@ EncodAurex's original materials are licensed under the
 
 This license does not apply to third-party software, hardware, linked
 dependencies or model weights, which remain subject to their own terms.
+
+The published audio follows the [Mozart and Trepak recording licences](docs/listening/CREDITS.md) and the [Wagner recording credits](docs/wagner-tracklist.md).
