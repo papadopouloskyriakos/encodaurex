@@ -1,5 +1,7 @@
 # Five-layer checked-row player
 
+See the [Cross9 receiver guide](README.md) for capture input, cold grading and progressive event production.
+
 The file player accepts Cross9 source rows in release order. Every complete group or block comes from the receiver's CRC and parity checks for the current read. It decodes the five four-book lanes, applies each stored FP32 scale, runs a single FP32 stereo waveform decoder with ONNX Runtime and overlaps adjoining segments at stride 47,520. Programme output is 48 kHz stereo PCM16.
 
 Prepare a private bundle with NumPy and PyTorch. Supply the edition’s stock EnCodec 48 kHz checkpoint, four-book extension NPY and privately archived FP32 latent-input ONNX graph. The helper checks their SHA-256 digests. The lookup table and model are not included in the repository.
