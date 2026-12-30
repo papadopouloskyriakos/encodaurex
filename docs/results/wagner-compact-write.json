@@ -1,0 +1,32 @@
+{
+  "edition": 1610679515,
+  "scope": "Physical recording send on TDK B-60 Side B with the operator confirming RECORD and reel motion",
+  "hardware": "Radxa Cubie A7Z, RASPIAUDIO HAT with WM8960, HAT stereo output to the AUREX deck AUX input",
+  "sample_rate_hz": 48000,
+  "channels": 2,
+  "master_wav_sha256": "0ce46bd528b149e9ec7f6e80b74a5bf4886314b182a389f08cc9eff88252e4c5",
+  "master_duration_s": 1732.0,
+  "master_group_rms_dbfs_lr": [
+    -20.00000830827193,
+    -19.999984127930276
+  ],
+  "master_pcm16_absolute_peak_lr": [
+    11401,
+    11378
+  ],
+  "submitted_stereo_frames": 83136000,
+  "hardware_drained_stereo_frames": 83136000,
+  "final_playback_counter_frames": 83136000,
+  "feed_and_drain_s": 1732.014955,
+  "driver_xruns": 0,
+  "mixer_restored": true,
+  "hardware_capture_and_playback_closed_after_write": true,
+  "master_END_interval_s": [
+    1698,
+    1702.0
+  ],
+  "master_runout_s": 30,
+  "payload_seal_bytes": 5255040,
+  "payload_seal_sha256": "3d3b2caf99c26fe459e05799cab9cfbe8c9708b16c5665abc0fad16879585763",
+  "read_evidence": "Marker recovery, received payload and headphone playout require an independent tape read."
+}

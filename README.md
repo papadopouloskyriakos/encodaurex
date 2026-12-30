@@ -30,6 +30,8 @@ A new 28:52 recording master carries the same programme in 140 stripes. A host d
 
 With a two-second startup wait, the Cubie delivered all 1,739 segments to its clocked software sink at original pitch with **zero inserted hold frames**. First nonzero PCM arrived 11.997 s after the first protected START sample. The synthetic waveform used measured tape timing and one erased group. [Compact Cubie rehearsal](docs/WAGNER-SIDE-B.md#compact-cubie-rehearsal)
 
+The AUREX recording pass used the new 28:52 master. The WM8960 drained all 83,136,000 stereo frames with zero driver XRUNs. [Physical write receipt](docs/WAGNER-SIDE-B.md#compact-edition-physical-write)
+
 [20 s original Ride](https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/ride-32-52-original.wav) · [20 s physical live Ride](https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/ride-32-52-physical-live.wav) · [Full stereo downloads](https://github.com/papadopouloskyriakos/encodaurex/releases/tag/wagner-side-b-2026-12-29) · [Wagner results and timeline](docs/WAGNER-SIDE-B.md) · [Tracklist and recording credits, including Musopen and Philip Milman](docs/wagner-tracklist.md)
 
 [Side A results and timeline](docs/TDK-FULL-SIDE.md) · [Validation plan](docs/VALIDATION.md) · [Live Tape goals](docs/CHARTER.md#live-tape) · [C++ migration ledger](docs/CPP-PORT.md) · [Brand kit](docs/brand/README.md)
