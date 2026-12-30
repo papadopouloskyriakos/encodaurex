@@ -4,17 +4,65 @@ import argparse
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import queue
+import select
 import sys
 import threading
 import time
 import wave
 
-from music import Decoder, GROUPS, Programme, RATE, require
+from music import Decoder, GROUPS, Programme, RATE, ROW_BYTES, SOURCE_PER_GROUP, STRIDE, require
 
 PERIOD = 480
 ZERO = bytes(PERIOD * 4)
+CONTROLS = list(range(60000, 60019))
+
+
+def records(fd, sink, timeout):
+    """Read complete JSONL records. A partial line cannot block the deadline."""
+    buf = bytearray()
+    while True:
+        deadline = time.monotonic() + timeout
+        while b'\n' not in buf:
+            if sink.error:
+                raise sink.error
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError('timed out waiting for input record')
+            if select.select([fd], [], [], min(.1, left))[0]:
+                chunk = os.read(fd, 65536)
+                if not chunk:
+                    if buf:
+                        yield json.loads(buf)
+                    return
+                buf.extend(chunk)
+                require(len(buf) <= 1024 * 1024, 'input record too large')
+        line, _, buf = buf.partition(b'\n')
+        yield json.loads(line)
+
+
+def integrity_errors(final, prog, controls, roles):
+    if final is None:
+        return ['stream closed without end record']
+    errors = []
+    if final.get('complete') is not True:
+        errors.append(final.get('reason') or 'receiver did not verify completion')
+    if final.get('controls') != controls or controls != CONTROLS:
+        errors.append('observed and required controls disagree')
+    if roles != ['START'] * 2 + ['PRIMARY'] * (len(CONTROLS)-4) + ['END'] * 2:
+        errors.append('protected control roles disagree')
+    count = final.get('ordered_available_bytes')
+    if type(count) is not int or count != prog.source_bytes:
+        errors.append('source byte count disagrees or is unavailable')
+    if final.get('sha256') != prog.source_digest.hexdigest():
+        errors.append('source digest disagrees or is unavailable')
+    if prog.gid != GROUPS or prog.source_bytes != GROUPS * SOURCE_PER_GROUP * ROW_BYTES:
+        errors.append('incomplete source groups')
+    if not prog.samples or prog.segment != math.ceil(prog.samples / STRIDE):
+        errors.append('incomplete programme')
+    return errors
 
 
 class Sink(threading.Thread):
@@ -30,16 +78,33 @@ class Sink(threading.Thread):
         self.peak_slots = self.peak_wakeup_late = 0
         self.first = self.drained = None
         self.hash = hashlib.sha256()
+        self.last_progress = time.monotonic()
+        self.reserve_until = 0.
+
+    def check_progress(self, started):
+        if self.error:
+            raise self.error
+        if time.monotonic() - max(started, self.last_progress, self.reserve_until) >= self.timeout:
+            raise TimeoutError('timed out waiting for file sink')
 
     def submit(self, item):
-        while not self.error:
+        started = time.monotonic()
+        while True:
+            self.check_progress(started)
             try:
-                self.queue.put(item, timeout=.2)
+                self.queue.put(item, timeout=.05)
                 self.peak_slots = max(self.peak_slots, self.queue.qsize())
                 return
             except queue.Full:
                 pass
-        raise self.error
+
+    def finish(self):
+        started = time.monotonic()
+        while self.is_alive():
+            self.check_progress(started)
+            self.join(.05)
+        if self.error:
+            raise self.error
 
     def run(self):
         try:
@@ -50,19 +115,20 @@ class Sink(threading.Thread):
             self.error = error
 
     def consume(self, wav):
-        deadline = time.monotonic() + self.timeout
         while not self.aborting.is_set():
             try:
                 item = self.queue.get(timeout=.1)
                 break
             except queue.Empty:
-                require(time.monotonic() < deadline, 'timed out waiting for first PCM')
+                continue
         else:
             return
         if item is None:
-            raise ValueError('empty music input')
+            self.drained = time.monotonic()
+            return
         index, pcm, gap = item
         if not self.fast:
+            self.reserve_until = time.monotonic() + self.reserve
             if self.aborting.wait(self.reserve):
                 return
         self.first = time.monotonic()
@@ -74,7 +140,8 @@ class Sink(threading.Thread):
                 try:
                     item = self.queue.get_nowait() if not self.fast else self.queue.get(timeout=.1)
                     if hold_start is not None:
-                        self.records.append(dict(event='hold', after=index, frames=submitted-hold_start))
+                        self.records.append(dict(event='hold', after=index, output_frame=hold_start,
+                                                 frames=submitted-hold_start))
                         hold_start = None
                     if item is None:
                         break
@@ -86,17 +153,11 @@ class Sink(threading.Thread):
                     if hold_start is None:
                         hold_start = submitted
                         self.hold_events += 1
-                    require((submitted-hold_start)/RATE < self.timeout, 'music input stalled')
             if pos < len(pcm):
                 chunk = pcm[pos:pos+PERIOD*4]
                 pos += len(chunk)
-                if gap:
-                    self.gaps += len(chunk)//4
-                else:
-                    self.played += len(chunk)//4
             else:
                 chunk = ZERO
-                self.holds += PERIOD
             if not self.fast:
                 deadline = self.first + submitted/RATE
                 remaining = deadline - time.monotonic()
@@ -107,9 +168,19 @@ class Sink(threading.Thread):
                 self.late_periods += late > PERIOD/RATE
             wav.writeframesraw(chunk)
             self.hash.update(chunk)
+            if hold_start is not None:
+                self.holds += len(chunk)//4
+            elif gap:
+                self.gaps += len(chunk)//4
+            else:
+                self.played += len(chunk)//4
+            self.last_progress = time.monotonic()
             submitted += len(chunk)//4
+        if hold_start is not None:
+            self.records.append(dict(event='hold', after=index, output_frame=hold_start,
+                                     frames=submitted-hold_start))
         if not self.fast:
-            time.sleep(max(0, self.first + submitted/RATE - time.monotonic()))
+            self.aborting.wait(max(0, self.first + submitted/RATE - time.monotonic()))
         self.drained = time.monotonic()
 
 
@@ -128,22 +199,25 @@ def run(args):
     if fence >= 0:
         events.append(dict(event='restart_fence', through_segment=fence))
     first_ready = None
-    controls = []
+    controls, roles = [], []
     sink_closed = False
+    problem = None
     try:
-        with (args.input.open() if args.input else sys.stdin) as pipe:
-            for line in pipe:
-                event = json.loads(line)
-                require(isinstance(event, dict) and not final, 'record after end')
+        with (open(args.input, 'rb', opener=lambda p, f: os.open(p, f | os.O_NONBLOCK))
+              if args.input else sys.stdin.buffer) as pipe:
+            for event in records(pipe.fileno(), sink, args.timeout):
+                require(isinstance(event, dict) and final is None, 'invalid record or record after end')
                 require(event.get('edition', args.edition) == args.edition, 'edition mismatch')
                 if args.replay_from is not None:
                     clock = (event['adc_ready_frame'] - args.replay_from)/RATE
                     time.sleep(max(0., origin + clock - time.monotonic()))
-                if event.get('end'):
+                if event.get('end') is True:
                     final = event
-                    break
+                    continue
                 if 'control' in event:
+                    require(type(event['control']) is int, 'invalid control number')
                     controls.append(event['control'])
+                    roles.append(event.get('role'))
                     if event['control'] == 60000:
                         events.append(dict(event='start', since_start_s=time.monotonic()-origin))
                     continue
@@ -162,50 +236,61 @@ def run(args):
                     if first_ready is None:
                         first_ready = time.monotonic()
                     sink.submit((index, audio, data is None))
-                if not sink_closed and prog.samples and prog.segment * 47520 >= prog.samples:
+                if not sink_closed and prog.samples and prog.segment * STRIDE >= prog.samples:
                     # The last source segment can precede the protected END controls.
                     sink.submit(None)
                     sink_closed = True
                 sources.append(dict(first_gid=event['first_gid'], groups=event['groups'],
                                     available_s=published-origin, adc_ready_frame=event['adc_ready_frame']))
-        require(final is not None, 'stream closed without end record')
         if not sink_closed:
             sink.submit(None)
-        sink.join()
-        if sink.error:
-            raise sink.error
-        expected = max(0, (prog.samples or 0) - (fence+1)*47520)
-        protocol_complete = (final.get('controls') == list(range(60000,60019)) and
-                             prog.gid == GROUPS and prog.samples and
-                             prog.segment == math.ceil(prog.samples/47520))
-        complete = bool(protocol_complete and sink.played == expected and not sink.gaps)
-        result = dict(outcome='COMPLETE' if complete else 'PARTIAL', edition=args.edition,
-                      mode='unpaced-render' if args.fast else 'clocked-software-sink',
-                      input='paced archived releases' if args.replay_from is not None else 'checked row stream',
-                      edition_complete=bool(protocol_complete), capacity_segments=args.slots,
-                      peak_queued_segments=sink.peak_slots, startup_reserve_s=args.reserve,
-                      omitted_by_restart_frames=min(prog.samples or 0, (fence+1)*47520),
-                      decoder_setup_s=setup, library=model.version, decoded_segments=len(timings),
-                      first_pcm_ready_s=first_ready-origin, first_play_s=sink.first-origin,
-                      drained_s=sink.drained-origin, hold_frames=sink.holds, hold_events=sink.hold_events,
-                      missing_source_frames=sink.gaps, received_music_frames=sink.played,
-                      max_clock_wakeup_late_s=sink.peak_wakeup_late,
-                      wakeups_over_one_period=sink.late_periods, period_frames=PERIOD,
-                      programme_pcm_gain=1., hardware_xruns=None, audio_hardware_opened=False,
-                      accepted_s16le_sha256=sink.hash.hexdigest(), controls=final.get('controls', []),
-                      inference_total_s=sum(timings), inference_max_s=max(timings, default=None),
-                      inference_median_s=sorted(timings)[len(timings)//2] if timings else None)
-        (args.out/'events.json').write_text(json.dumps(events)+'\n')
-        (args.out/'block-timing.json').write_text(json.dumps(sources)+'\n')
-        (args.out/'receipt.json').write_text(json.dumps(result, indent=2)+'\n')
-        print(json.dumps(result), flush=True)
-        return 0 if complete else 3
-    except BaseException as error:
-        sink.aborting.set()
-        sink.join()
-        (args.out/'failure.json').write_text(json.dumps(dict(error=str(error), last_group=prog.gid-1,
+        sink.finish()
+    except (ValueError, KeyError, TypeError, OSError, RuntimeError) as error:
+        problem = str(error)
+        (args.out/'failure.json').write_text(json.dumps(dict(error=problem, last_group=prog.gid-1,
                                                             segments=prog.segment))+'\n')
-        raise
+    finally:
+        sink.aborting.set()
+        sink.join(.25)
+
+    errors = integrity_errors(final, prog, controls, roles)
+    if problem:
+        errors.insert(0, problem)
+    protocol_complete = not errors
+    expected = max(0, (prog.samples or 0) - (fence+1)*STRIDE)
+    if sink.played != expected or sink.gaps:
+        errors.append('incomplete PCM coverage')
+    if sink.is_alive():
+        errors.append('file sink did not stop')
+    complete = not errors
+    def elapsed(stamp):
+        return None if stamp is None else stamp-origin
+    final = final or {}
+    result = dict(outcome='COMPLETE' if complete else 'PARTIAL', edition=args.edition,
+                  reasons=errors, receiver_complete=final.get('complete'),
+                  source_bytes=prog.source_bytes, receiver_bytes=final.get('ordered_available_bytes'),
+                  source_sha256=prog.source_digest.hexdigest(), receiver_sha256=final.get('sha256'),
+                  receiver_controls=final.get('controls'), observed_roles=roles,
+                  mode='unpaced-render' if args.fast else 'clocked-software-sink',
+                  input='paced archived releases' if args.replay_from is not None else 'checked row stream',
+                  edition_complete=bool(protocol_complete), capacity_segments=args.slots,
+                  peak_queued_segments=sink.peak_slots, startup_reserve_s=args.reserve,
+                  omitted_by_restart_frames=min(prog.samples or 0, (fence+1)*STRIDE),
+                  decoder_setup_s=setup, library=model.version, decoded_segments=len(timings),
+                  first_pcm_ready_s=elapsed(first_ready), first_play_s=elapsed(sink.first),
+                  drained_s=elapsed(sink.drained), hold_frames=sink.holds, hold_events=sink.hold_events,
+                  missing_source_frames=sink.gaps, received_music_frames=sink.played,
+                  max_clock_wakeup_late_s=sink.peak_wakeup_late,
+                  wakeups_over_one_period=sink.late_periods, period_frames=PERIOD,
+                  programme_pcm_gain=1., hardware_xruns=None, audio_hardware_opened=False,
+                  accepted_s16le_sha256=sink.hash.hexdigest(), controls=controls,
+                  inference_total_s=sum(timings), inference_max_s=max(timings, default=None),
+                  inference_median_s=sorted(timings)[len(timings)//2] if timings else None)
+    (args.out/'events.json').write_text(json.dumps(events)+'\n')
+    (args.out/'block-timing.json').write_text(json.dumps(sources)+'\n')
+    (args.out/'receipt.json').write_text(json.dumps(result, indent=2)+'\n')
+    print(json.dumps(result), flush=True)
+    return 0 if complete else 3
 
 
 def main():

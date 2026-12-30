@@ -1,4 +1,5 @@
 """Streaming EAMOZ501 parser and FP32 decoder. All audio clocks count stereo frames."""
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -27,6 +28,8 @@ class Programme:
         self.segment = self.cursor = self.buffer_start = 0
         self.buf = bytearray()
         self.meta = None
+        self.source_digest = hashlib.sha256()
+        self.source_bytes = 0
 
     def feed(self, event, directory):
         gid, groups = event['first_gid'], event['groups']
@@ -49,11 +52,14 @@ class Programme:
             require(path.is_relative_to(directory) and path.stat().st_size == rows * ROW_BYTES,
                     'invalid row file')
             raw = path.read_bytes()
+            require(len(raw) == rows * ROW_BYTES, 'short row file')
             for i in range(rows):
                 begin = i * ROW_BYTES
                 require(int.from_bytes(raw[begin:begin+2], 'big') == event['first_row'] + i,
                         'bad source row index')
                 self.buf.extend(raw[begin+2:begin+ROW_BYTES])
+            self.source_digest.update(raw)
+            self.source_bytes += len(raw)
         else:
             require(not event.get('file'), 'unexpected payload for incomplete block')
             self.buf.clear()

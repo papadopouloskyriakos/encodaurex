@@ -14,6 +14,7 @@ import time
 import recover_adc as r1
 from cross_outer import DEPTH, decode_block, inspect_packet
 from dsp import cc, fb, np
+from probe_search import tags
 
 FS = 48000
 WIRE = cc.five_receive
@@ -96,7 +97,7 @@ def controls(cap, cursor, edition):
         left = max(0, cursor-512)
         raw = cap.window(left, stop+FS//5)
         tile_end = left+len(raw)
-        for local, speed, score in cc.wide_headers.fine_tags(raw):
+        for local, speed, score in tags(raw, wide=False):
             pos = left+local
             if not cursor <= pos < stop:
                 continue
@@ -116,7 +117,7 @@ def find_probe(cap, predicted, speed):
     for radius in (8000, round(.32*STEP)):
         lo = max(0, round(predicted)-radius)
         raw = cap.window(lo, round(predicted)+radius+round(PROBE/.94))
-        hits = [(p+lo, s, q) for p, s, q in WIRE.wide_tags(raw)
+        hits = [(p+lo, s, q) for p, s, q in tags(raw, wide=True)
                 if abs(p+lo-predicted) <= radius]
         if hits:
             return max(hits, key=lambda h:h[2])
@@ -257,7 +258,7 @@ def allocation(cap, rec, release, pool):
     return hi-FS//8
 
 
-def receive(args):
+def receive(args, worker_cpus=None):
     cap = Capture(args)
     args.out.mkdir(mode=0o700)
     fb.rx.SCALE = 2**31
@@ -266,7 +267,9 @@ def receive(args):
         ids, roles = [], []
         seal, last_tag = None, -1
         reason = 'input ended'
-        with ProcessPoolExecutor(max_workers=args.workers, mp_context=multiprocessing.get_context('fork')) as pool:
+        with ProcessPoolExecutor(max_workers=args.workers, mp_context=multiprocessing.get_context('fork'),
+                                 initializer=os.sched_setaffinity if worker_cpus else None,
+                                 initargs=(0, worker_cpus) if worker_cpus else ()) as pool:
             try:
                 cursor = cap.first
                 while True:
@@ -291,7 +294,7 @@ def receive(args):
                     if roles[-2:] == ['END','END']:
                         reason = 'both protected ends'
                         break
-            except EOFError as error:
+            except (EOFError, TimeoutError) as error:
                 reason = str(error)
         valid = bool(release.count and ids==list(range(len(ids))) and roles[:2]==['START','START']
                      and roles[-2:]==['END','END'] and release.complete and release.digest.hexdigest()==seal)
@@ -308,6 +311,7 @@ def main():
     p.add_argument('out', type=Path, help='new directory for ordered group files and events.jsonl')
     p.add_argument('--edition', required=True, type=int)
     p.add_argument('--workers', default=4, type=int)
+    p.add_argument('--coordinator-cpu', type=int, help='reserve one allowed CPU for chirp and control detection')
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('--paced', action='store_true', help='release archived samples on a real 48 kHz clock')
     mode.add_argument('--closed-flag', type=Path, help='follow a growing capture until the producer creates this flag')
@@ -320,7 +324,16 @@ def main():
             or (a.stop_frame is not None and a.stop_frame <= a.start_frame)):
         p.error('invalid capture limits')
     os.umask(0o077)
-    return receive(a)
+    if a.coordinator_cpu is None:
+        return receive(a)
+    allowed = os.sched_getaffinity(0)
+    if a.coordinator_cpu not in allowed or len(allowed) < 2:
+        p.error('coordinator and workers require distinct CPUs in the current affinity mask')
+    try:
+        os.sched_setaffinity(0, {a.coordinator_cpu})
+        return receive(a, allowed - {a.coordinator_cpu})
+    finally:
+        os.sched_setaffinity(0, allowed)
 
 
 if __name__=='__main__':
