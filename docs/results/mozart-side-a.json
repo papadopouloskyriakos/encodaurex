@@ -1,0 +1,124 @@
+{
+  "edition": 1832066059,
+  "date": "2026-12-30",
+  "physical_writes": 1,
+  "physical_playbacks": 1,
+  "medium": "TDK B-60 Side A",
+  "grading": "Post-write offline recovery with targeted blind retries on the same archived stereo signal",
+  "sample_rate_hz": 48000,
+  "writer_frames": 86400000,
+  "adc_frames": 86900784,
+  "write_xruns": 0,
+  "capture_xruns": 0,
+  "protected_controls": 19,
+  "expected_controls": 19,
+  "protected_ends": [
+    60017,
+    60018
+  ],
+  "capture_frames_after_second_end": 643919,
+  "complete_blocks": 122,
+  "expected_blocks": 122,
+  "direct_checked_coded_rows": 20896,
+  "total_coded_rows": 21360,
+  "ordered_source_rows": 18156,
+  "ordered_transport_bytes": 6681408,
+  "transport_sha256": "6fd0a1a5b5f483f16e595dd26af555ed144ae2f1a85b757af80505b610007a54",
+  "adc_wav_sha256": "89b3416ba2256e2b3594296a4e9bd51ac679f5da6f031eba731ba5075bcb554f",
+  "master_sha256": "d44762baae1dd12e4d4c6f5fcf8f260b55e5ffcb140e8ae933081fd1b0f121cd",
+  "denominator_seconds": {
+    "active_master": 1527.24,
+    "whole_master": 1800.0,
+    "entire_saved_adc": 1810.433,
+    "measured_first_to_last_payload": 1725.6671041666666
+  },
+  "net_transport_kbps": {
+    "active_master": 34.9986013986014,
+    "whole_master": 29.695146666666666,
+    "entire_saved_adc": 29.52402215381624,
+    "measured_first_to_last_payload": 30.974261415159727
+  },
+  "music": {
+    "layers": 5,
+    "nominal_kbps": 30,
+    "stereo_frames": 83323353,
+    "different_pcm_samples": 0,
+    "prewrite_and_post_tape_wav_sha256": "f9162d8a8ed4ee411006bfcf8650d74b0cf6b73f2745c8f7f71f76d1530d57af",
+    "prewrite_and_post_tape_pcm16_sha256": "699643cd2a6dbf391d0e42f052efbacafd2a1a49515d445f04e3cb6d1b88ca23"
+  },
+  "listening_clips": {
+    "rate_hz": 48000,
+    "channels": 2,
+    "frames_each": 960000,
+    "files": {
+      "mozart-k311": {
+        "source": {
+          "file": "mozart-k311-source.flac",
+          "bytes": 1236085,
+          "flac_sha256": "f74dd2a994c60c05161d9362adfc943b2bd7af547a9ff7c7bccda5c255bb79e7",
+          "pcm_s16le_sha256": "94d63ea1fce63f3e12e8a239b48f8badd2be93ce40c93d7ef0dba10f636176ea",
+          "integrated_lufs": -21.0,
+          "true_peak_dbtp": -8.0
+        },
+        "18": {
+          "file": "mozart-k311-18.flac",
+          "bytes": 1033607,
+          "flac_sha256": "d7d3e5e94477a4ae6420cbeb79ef7eae9166e6a024f8699508f46c8d21e5a154",
+          "pcm_s16le_sha256": "4284dccc295a95405406050666b46912307d9312d9bb4b99370ea376db7adf88",
+          "integrated_lufs": -21.0,
+          "true_peak_dbtp": -8.33
+        },
+        "30": {
+          "file": "mozart-k311-30.flac",
+          "bytes": 1038036,
+          "flac_sha256": "c78334c7fc63659332699036e394f349af2d8a53686a5d0a3de63c589b4e7055",
+          "pcm_s16le_sha256": "b3d9edd31ee383c704d40ece639f9a556aa5a52b93383caf513cec516a48d2c5",
+          "integrated_lufs": -21.0,
+          "true_peak_dbtp": -8.46
+        },
+        "joint": {
+          "file": "mozart-k311-joint.flac",
+          "bytes": 1062800,
+          "flac_sha256": "ab00084fb96844789bbbfb164387bf478b27f60e9d7b9b4786115a63e9c3ee69",
+          "pcm_s16le_sha256": "6cfdb8b9ae72fb0c99c1c7151f00c37fadbc97dd4e388dd8adda806b6a8b1300",
+          "integrated_lufs": -21.01,
+          "true_peak_dbtp": -8.25
+        }
+      },
+      "trepak": {
+        "source": {
+          "file": "trepak-source.flac",
+          "bytes": 1920697,
+          "flac_sha256": "8785d611b8d0c1f40a6b3099406e4c54e5ee18a62cc2c007dcc9511347b4b3c1",
+          "pcm_s16le_sha256": "f3fa6ae0ee41b54408ab8b7a7b8f989cace6c94865f8ed04e980019c644aa8ef",
+          "integrated_lufs": -21.0,
+          "true_peak_dbtp": -5.49
+        },
+        "18": {
+          "file": "trepak-18.flac",
+          "bytes": 1633156,
+          "flac_sha256": "61bf9380343a1891a3437f1d8848bd391a19de044fcd89a8506f93e2c118b9fd",
+          "pcm_s16le_sha256": "ae25b3819c3a00779f8f73545ad27c8e60a0a1bd72ac65ce983b597e2b7054a5",
+          "integrated_lufs": -21.01,
+          "true_peak_dbtp": -5.84
+        },
+        "30": {
+          "file": "trepak-30.flac",
+          "bytes": 1632198,
+          "flac_sha256": "679b19e73c5315e8e9bf854e74e82ec8336d4e758ff4c53f58558a145ca1587a",
+          "pcm_s16le_sha256": "100d874db4c7ffebe8ecd1df82ff6ca3954daab2ab46beca2c14183bf9b532f9",
+          "integrated_lufs": -21.0,
+          "true_peak_dbtp": -5.27
+        },
+        "joint": {
+          "file": "trepak-joint.flac",
+          "bytes": 1595593,
+          "flac_sha256": "fe4b5402d78d46139a44fc09e1e8315e0d3884ee53c1e76affcca99d2ddc1c77",
+          "pcm_s16le_sha256": "9d895d2dfd492c9900873026b723798080d22073ed44261545a6a1b955bddb9f",
+          "integrated_lufs": -21.0,
+          "true_peak_dbtp": -5.95
+        }
+      }
+    }
+  }
+}
