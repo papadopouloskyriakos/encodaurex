@@ -13,17 +13,14 @@
   const rounds = new Map();
   const buffers = new Map();
   const editions = {
-    "18": "three layers · 18 kb/s",
     "30": "five layers · 30 kb/s",
     joint: "experimental joint stereo fine-tune · 30 kb/s"
   };
-  const modes = { layers: ["18", "30"], equal: ["30", "joint"] };
   const descriptions = {
-    "mozart-k311": "First movement, 0:00–0:20. The three- and five-layer decodes use the recovered Side A tokens.",
+    "mozart-k311": "First movement, 0:00–0:20. The five-layer version uses recovered Side A tokens. The joint fine-tune encoded the same performance in software.",
     trepak: "Russian Dance, 0:12–0:32. This software preview uses PM Music’s stereo recording."
   };
   const duration = 20;
-  let mode = "layers";
   let selected = "A";
   let context;
   let tracks = [];
@@ -34,9 +31,9 @@
   let animation;
 
   function round() {
-    const key = piece.value + "/" + mode;
+    const key = piece.value;
     if (!rounds.has(key)) {
-      const pair = modes[mode].slice();
+      const pair = ["30", "joint"];
       if (crypto.getRandomValues(new Uint8Array(1))[0] & 1) pair.reverse();
       rounds.set(key, { A: pair[0], B: pair[1], Source: "source", vote: "", revealed: false });
     }
@@ -62,9 +59,6 @@
 
   function showRound() {
     const r = round();
-    for (const button of document.querySelectorAll("[data-mode]")) {
-      button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
-    }
     for (const button of document.querySelectorAll("[data-listen]")) {
       button.setAttribute("aria-pressed", String(button.dataset.listen === selected));
     }
@@ -197,15 +191,8 @@
     button.onclick = () => selectChannel(button.dataset.listen);
   });
   piece.onchange = changeRound;
-  document.querySelectorAll("[data-mode]").forEach(button => {
-    button.onclick = () => {
-      if (mode === button.dataset.mode) return;
-      mode = button.dataset.mode;
-      changeRound();
-    };
-  });
   get("shuffle").onclick = () => {
-    rounds.delete(piece.value + "/" + mode);
+    rounds.delete(piece.value);
     changeRound();
     get("clip-status").textContent = "New blind round.";
   };

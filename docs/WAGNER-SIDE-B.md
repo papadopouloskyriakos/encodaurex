@@ -2,8 +2,6 @@
 
 On 29 December 2026, one TDK B-60 Side B carried **28:41.007 of music and track gaps** in a 29:20 stereo modem master, edition `1157797849`. Two saved physical reads independently yielded the sealed transport content. A listener heard the Cubie decode music while the deck played. The player failed to sustain wired output through the whole side. Two unattended replays of the saved tape signal delivered the full programme through the physical headphone device. The first logged three driver underruns. A later memory-mapped replay logged zero. Both recordings retain the time spent waiting for new music.
 
-Listen to the complete, time-aligned pair using the native stereo players. [Full original](https://papadopouloskyriakos.github.io/encodaurex/#original) · [Continuous decode of verified tape data](https://papadopouloskyriakos.github.io/encodaurex/#tape)
-
 ## Listen to the same twenty seconds
 
 Compare the brass entrance in Philip Milman’s *Ride of the Valkyries*. Both WAVs begin at programme frame **47,172,833**, 32 seconds into the track, and contain 960,000 stereo frames at 48 kHz. The live excerpt came from the earlier physical AUREX playback before the deliberate mid-side stop. Both downloads use programme level, before the quarter-amplitude headphone setting. Keep the player volume the same when switching. [Original](https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/ride-32-52-original.wav) · [Physical tape live](https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/ride-32-52-physical-live.wav) · [Recording credits](wagner-tracklist.md)

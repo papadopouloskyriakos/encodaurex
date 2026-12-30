@@ -8,13 +8,13 @@
   <link rel="canonical" href="https://papadopouloskyriakos.github.io/encodaurex/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="35 kb/s on cassette · Five-layer Mozart · EncodAurex">
-  <meta property="og:description" content="Play the 28:55 five-layer stereo programme recovered offline from tape, hear the Source, or compare three and five layers blind.">
+  <meta property="og:description" content="Play the 28:55 five-layer stereo programme recovered offline from tape, hear the Source, or compare two 30 kb/s stereo encoders blind.">
   <meta property="og:url" content="https://papadopouloskyriakos.github.io/encodaurex/">
   <meta property="og:image" content="https://papadopouloskyriakos.github.io/encodaurex/img/encodaurex-tape-bench.jpg">
   <meta property="og:image:alt" content="The AUREX cassette deck and stereo audio board used for the tape test">
   <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="listening/compare.css?v=4">
-  <script src="listening/compare.js?v=2" defer></script>
+  <link rel="stylesheet" href="listening/compare.css?v=5">
+  <script src="listening/compare.js?v=3" defer></script>
   <style>
     :root { color-scheme: light; font-family: system-ui, sans-serif; color: #201d18; background: #faf7ef; }
     * { box-sizing: border-box; }
@@ -33,32 +33,26 @@
     .players { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
     .player { min-width: 0; background: #fffdf7; border: 1px solid #c8beb0; border-top: .28rem solid #49665a; border-radius: .4rem; padding: 1.15rem; scroll-margin: 1rem; }
     .player + .player { border-top-color: #a34d2d; }
-    .player p { color: #504a40; margin-bottom: .8rem; font-size: .95rem; }
     audio { width: 100%; display: block; }
     .files { font-size: .9rem; margin-top: .7rem; }
-    .options { display: flex; flex-wrap: wrap; gap: .8rem 1.5rem; align-items: center; padding: 1.15rem 0; }
-    .options[hidden] { display: none; }
     label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
     input { accent-color: #315a4c; width: 1.1rem; height: 1.1rem; margin: 0; }
     select { max-width: 100%; padding: .4rem; background: #fffdf7; color: inherit; border-radius: .25rem; border: 1px solid #81786a; font: inherit; }
     details { border-top: 1px solid #c8beb0; padding-top: .9rem; }
     summary { cursor: pointer; font-weight: 650; }
     details p { margin: .75rem 0; }
-    ul { padding-left: 1.3rem; }
-    #status { color: #893715; margin: 0 0 .8rem; }
     :focus-visible { outline: .17rem solid #b34c1e; outline-offset: .2rem; }
     @media (max-width: 43rem) {
       main { padding-top: 1rem; }
       .intro { grid-template-columns: 1fr; gap: .8rem; }
       .intro img { max-height: 12rem; object-fit: cover; }
       .players { grid-template-columns: 1fr; }
-      .options { align-items: flex-start; flex-direction: column; }
     }
   </style>
 </head>
 <body>
 <main>
-  <nav aria-label="Project"><a href="https://github.com/papadopouloskyriakos/encodaurex">EncodAurex</a><span><a href="#programme">Full Mozart</a> · <a href="#compare">Blind comparison</a> · <a href="#wagner">Wagner archive</a></span></nav>
+  <nav aria-label="Project"><a href="https://github.com/papadopouloskyriakos/encodaurex">EncodAurex</a><span><a href="#programme">Full Mozart</a> · <a href="#compare">Blind comparison</a></span></nav>
   <header class="intro">
     <div class="lead">
       <p class="eyebrow">TDK B-60 · Side A · 30 December 2026</p>
@@ -111,17 +105,13 @@
   </section>
   <section id="compare" class="comparison" aria-labelledby="compare-title">
     <div class="section-heading">
-      <div><p class="eyebrow">Headphone comparison</p><h2 id="compare-title">Which version would you keep?</h2></div>
+      <div><p class="eyebrow">Headphone comparison</p><h2 id="compare-title">Two 30 kb/s encoders</h2></div>
       <label class="piece-label" hidden>Passage
         <select id="piece"><option value="mozart-k311" data-peaks="BQMDAwMDAgIDBARq4P+9v7O8t0sqKBqzmdXD0t6/oeytzpSEbVk8MSQSDicrFD4YQENjXip1XGpbUW5dcUFjb2ajd6tJiVk7XF9mb1k+LyseFAy7ruPexPzst93O06WQeVtINywmFwwlKSJGFUNGclFCgl9bS05wWW9JZFpLqnCciY62onBkXj5oaF1ZKk9tj4uai6W6xL2FjkowfGJPPT9XiH+OlGyWrHmtiTlSb45BVUBYiYqqqcCprO7Wm1RiSHd4VkcqbIuXuZp8jW6kbJ52hsTHspFpnHy+nMXEwM+OUnmQXnJKilxhV0AvcWOk">Mozart · Sonata K. 311</option><option value="trepak" data-peaks="Nz9MbTY+R2aPYEtGXVxZL01qRWpbaHqF//+ZdYKBOi9DMlxAT1hVjmFXQZLgvZd/Y0kmMSlPUzddUFhKJ0tVQzM0YVhCNyg+Q0pMNFdbS1tCWFtdUVWkkGBMSGpyYzJicGSSfWt2q//+mpiaTjZQIU1oRl0wcHZ4fVaotL13YE01HTsfZV1XUzJjQC5HTVJTM2xfRUgyTGZRQlF2aEhMQ1VZWEtThXlcVW93aG1DhYZpzYVTUTZLRWRncW5FeFxQfmeNXktcjnFObZpkcH1fc16KdIKsvLCOcXdiZVFupZqLV5+Hd45css9+ZG6Vj2hZ">Tchaikovsky · Trepak</option></select>
       </label>
     </div>
-    <p id="piece-info">First movement, 0:00–0:20. The three- and five-layer decodes use the recovered Side A tokens.</p>
+    <p id="piece-info">First movement, 0:00–0:20. The five-layer version uses recovered Side A tokens. The joint fine-tune encoded the same performance in software.</p>
     <div id="blind-controls" hidden>
-      <fieldset class="round-modes"><legend class="sr-only">Comparison</legend>
-        <button type="button" data-mode="layers" aria-pressed="true">3 vs 5 layers · 18 / 30 kb/s</button>
-        <button type="button" data-mode="equal" aria-pressed="false">Two 30 kb/s encoders</button>
-      </fieldset>
       <div class="desk">
         <div class="transport">
           <button id="listen-play" type="button">Play</button>
@@ -152,58 +142,14 @@
     <noscript><p>Open the FLAC links below to play each version.</p></noscript>
     <details class="credits"><summary>Credits, licences &amp; direct audio links</summary>
       <p><b>Mozart · Sonata in D major, K. 311, first movement.</b> International Piano-e-Competition, 2011, competitor 07, round 1. Yamaha Disklavier recording from MAESTRO v3.0.0, made available by Google LLC. Hawthorne et al., ICLR 2019. The joint fine-tune encoded the same source in software. <a href="https://magenta.tensorflow.org/datasets/maestro">Dataset</a> · <a href="https://openreview.net/forum?id=r1lYRjC9F7">Paper</a> · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a></p>
-      <p class="downloads">Mozart FLACs · <a href="listening/clips/mozart-k311-source.flac">Source</a> · <a href="listening/clips/mozart-k311-18.flac">Three layers</a> · <a href="listening/clips/mozart-k311-30.flac">Five layers</a> · <a href="listening/clips/mozart-k311-joint.flac">Joint fine-tune</a></p>
+      <p class="downloads">Mozart FLACs · <a href="listening/clips/mozart-k311-source.flac">Source</a> · <a href="listening/clips/mozart-k311-30.flac">Five layers</a> · <a href="listening/clips/mozart-k311-joint.flac">Joint fine-tune</a></p>
       <p><b>Tchaikovsky · Russian Dance (Trepak), from The Nutcracker.</b> PM Music, conducted by Philip Milman and funded by Ludwig and Schlatt. Released in 2022. All versions use the artist’s digital stereo recording in software. <a href="https://www.youtube.com/watch?v=CcHo03GzMN8">Artist credit and licence statement</a> · <a href="https://pmmusic.pro/downloads/">PM Music</a> · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a></p>
-      <p class="downloads">Trepak FLACs · <a href="listening/clips/trepak-source.flac">Source</a> · <a href="listening/clips/trepak-18.flac">Three layers</a> · <a href="listening/clips/trepak-30.flac">Five layers</a> · <a href="listening/clips/trepak-joint.flac">Joint fine-tune</a></p>
+      <p class="downloads">Trepak FLACs · <a href="listening/clips/trepak-source.flac">Source</a> · <a href="listening/clips/trepak-30.flac">Five layers</a> · <a href="listening/clips/trepak-joint.flac">Joint fine-tune</a></p>
       <p>EncodAurex excerpted and aligned the audio, applied 10 ms edge fades and matched the listening levels to −21 LUFS. The codec versions use the original decoder outputs. Each recording and its adaptations retain the licence listed above. <a href="https://github.com/papadopouloskyriakos/encodaurex/blob/main/docs/listening/CREDITS.md">Full recording credits</a></p>
     </details>
   </section>
-  <section id="wagner" aria-labelledby="wagner-title">
-    <p class="eyebrow">Earlier recording · TDK B-60 · Side B</p><h2 id="wagner-title">Wagner archive · 18 kb/s stereo</h2>
-    <p>Compare the original stereo programme with the music recovered from TDK Side B. Both versions run for 28 minutes and 41 seconds.</p>
-  <div class="players">
-    <section id="original" class="player" aria-labelledby="original-title">
-      <h2 id="original-title">Original WAV</h2>
-      <p>The 48 kHz stereo master used as the encoder input.</p>
-      <a class="start-audio" data-player="original-audio" href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-side-b-original-48k.wav">Play original Wagner</a>
-      <div hidden><audio id="original-audio" controls preload="none" aria-label="Play the original Wagner recording"></audio></div>
-      <div class="files"><a href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-side-b-original-48k.wav">Open original WAV</a></div>
-    </section>
-    <section id="tape" class="player" aria-labelledby="tape-title">
-      <h2 id="tape-title">Wagner tape decode · 18 kb/s</h2>
-      <p>One continuous offline decode of all 12 stereo EnCodec codebooks recovered from tape. The three layers carry about 6 kb/s each.</p>
-      <a class="start-audio" data-player="tape-audio" href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-offline-tape-reconstruction.wav">Play Wagner tape decode</a>
-      <div hidden><audio id="tape-audio" controls preload="none" aria-label="Play the three-layer Wagner tape decode"></audio></div>
-      <div class="files"><a href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-offline-tape-reconstruction.wav">Open decoded WAV</a></div>
-    </section>
-  </div>
-  <div class="options" id="options" hidden>
-    <label for="passage">Jump to <select id="passage">
-      <option value="" selected>Choose a passage</option>
-      <option value="0">Meistersinger · Prelude</option><option value="697.1632708333">Evening Star · 1913 recording</option>
-      <option value="950.7673541667">Ride of the Valkyries</option><option value="982.7673541667">Ride · brass comparison at 0:32</option>
-      <option value="1091.4037083333">Siegfried’s Funeral March</option>
-    </select></label>
-    <label><input type="checkbox" id="match" checked> Match position when switching players</label>
-  </div>
-  <p id="status" role="status" aria-live="polite"></p>
-  <details>
-    <summary>How the comparison was made and recording credits</summary>
-    <p>The AUREX recorded the three-layer music data onto a TDK B-60. After the physical read, the project verified the recovered data and decoded it to a continuous stereo WAV. Both players use the same programme frames at source gain. The second track is a 1913 disc recording, and its surface noise is audible in the original.</p>
-    <ul>
-      <li><em>Die Meistersinger von Nürnberg</em>, Prelude to Act I. Musopen public-domain recording. The release does not name the ensemble or conductor. <a href="https://commons.wikimedia.org/wiki/File:Richard_Wagner_-_die_meistersinger_von_nurnberg_-_overture.ogg">Recording credits</a></li>
-      <li><em>Tannhäuser</em>, “O du, mein holder Abendstern”. Charles W. Clark, baritone, recorded in 1913. Public domain in the United States per Wikimedia Commons. <a href="https://commons.wikimedia.org/wiki/File:O_Star_of_Eve_(Tannhauser).ogg">Recording credits</a></li>
-      <li><em>Die Walküre</em>, “Ride of the Valkyries”. Conducted by Philip Milman and funded by Ludwig and Schlatt. EncodAurex converted the stereo master to PCM16 and processed it for tape. <a href="https://commons.wikimedia.org/wiki/File:Ride_of_the_Valkyries.ogg">Recording credits</a> · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a></li>
-      <li><em>Götterdämmerung</em>, “Siegfried’s Funeral March and Finale”. United States Marine Band, conducted by Colonel John R. Bourgeois, December 1981. Transcriptions by Howard Bowlin and John Bourgeois. Public-domain US government recording. <a href="https://commons.wikimedia.org/wiki/File:Siegfrieds_funeral_march_and_finale.ogg">Recording credits</a></li>
-    </ul>
-    <p>The separate full Cubie headphone-device replay includes its 15.920 seconds of clock holds. Three driver underruns were logged. <a href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-clocked-tape-replay-pregain.wav">Download the timed pre-gain replay</a> · <a href="https://github.com/papadopouloskyriakos/encodaurex/blob/main/docs/WAGNER-SIDE-B.md">Tape results</a> · <a href="https://github.com/papadopouloskyriakos/encodaurex/blob/main/docs/wagner-tracklist.md">Track times and sources</a></p>
-  </details>
-  </section>
 </main>
 <script>
-  const wagnerPlayers = document.querySelectorAll("#wagner audio");
-  const match = document.getElementById("match");
-  const status = document.getElementById("status");
   const pendingSeek = new WeakMap();
   function seek(player, seconds) {
     if (player.readyState < HTMLMediaElement.HAVE_METADATA) {
@@ -234,7 +180,7 @@
     });
   }
   // Keep a separate position for each pair of recordings.
-  function pairPlayers(players, shouldMatch) {
+  function pairPlayers(players) {
     let active;
     for (const player of players) {
       player.addEventListener("loadedmetadata", () => {
@@ -242,7 +188,7 @@
       });
       player.addEventListener("play", () => {
         if (player.paused) return;
-        if (active && active !== player && !active.ended && shouldMatch()) {
+        if (active && active !== player && !active.ended) {
           seek(player, active.currentTime);
         }
         active = player;
@@ -252,21 +198,8 @@
       });
     }
   }
-  pairPlayers(document.querySelectorAll(".quick audio"), () => true);
-  pairPlayers(document.querySelectorAll("#programme audio"), () => true);
-  pairPlayers(wagnerPlayers, () => match.checked);
-  for (const player of wagnerPlayers) {
-    player.addEventListener("play", () => { status.textContent = ""; });
-    player.addEventListener("error", () => {
-      const name = player.id === "tape-audio" ? "tape decode" : "original";
-      status.textContent = "The " + name + " could not load. Use its WAV link to open the recording.";
-    });
-  }
-  document.getElementById("passage").addEventListener("change", (event) => {
-    if (!event.target.value) return;
-    for (const player of wagnerPlayers) seek(player, Number(event.target.value));
-  });
-  document.getElementById("options").hidden = false;
+  pairPlayers(document.querySelectorAll(".quick audio"));
+  pairPlayers(document.querySelectorAll("#programme audio"));
 </script>
 </body>
 </html>
