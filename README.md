@@ -43,6 +43,8 @@ Magnus Gille’s **cassette-ai** explores how much digital data an ordinary cass
 
 EncodAurex aims to be a standalone portable dock that plays an existing stereo performance as the tape turns. Our interleaved S16 modem recovered 5,348,880 ordered user bytes from TDK Side A. On Side B it carried 12 EnCodec codebooks in three successive four-book layers of about 6 kb/s each. The Cubie decoded the stream to headphones during physical playback. The full-side zero-reserve headphone attempt stopped after about 80 seconds. The complete uninterrupted music available above comes from verified tape data decoded offline. [Dock goals](docs/CHARTER.md#live-tape) · [Side A measurements](docs/TDK-FULL-SIDE.md) · [Side B signal path and playback grades](docs/WAGNER-SIDE-B.md#from-programme-to-headphones)
 
+For measured tape rates, the decks used and where other builders encountered errors, see the [prior-art survey on digital music and data on cassette](docs/PRIOR-ART-RESEARCH.md).
+
 ## Current status
 
 **The C++ bench and foreground player are deployed on the Cubie.** On
