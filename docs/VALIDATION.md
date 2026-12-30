@@ -137,3 +137,5 @@ music capacity and continuity of playback directly.
 The compact Wagner qualification records a complete writer/receiver round trip, a measured-clock erasure fixture and separate media-only and receiver-service estimates. Both editions use the same startup rules in the comparison. [Compact master qualification](WAGNER-SIDE-B.md#compact-master-qualification)
 
 The full 1× compact-edition Cubie rehearsal checked the transport seal, each token/scale segment, every accepted programme frame, both protected ENDs, and the listening-gain copy. It delivered the entire programme to the software sink with zero inserted silence. The physical follow-up measures the actual capture, headphone driver progress, accepted samples and terminal tail on moving tape. [Full Cubie rehearsal](WAGNER-SIDE-B.md#compact-cubie-rehearsal)
+
+The compact physical sender completed at the calibrated group level. Both END slots and the following 30-second runout were included in the hardware drain. Recovery of the recorded signal is graded on the subsequent read. [Physical write receipt](WAGNER-SIDE-B.md#compact-edition-physical-write)
