@@ -48,7 +48,9 @@ def integrity_errors(final, prog, controls, roles):
         return ['stream closed without end record']
     errors = []
     if final.get('complete') is not True:
-        errors.append(final.get('reason') or 'receiver did not verify completion')
+        errors.append('receiver did not verify completion')
+        if final.get('reason') and final['reason'] != 'both protected ends':
+            errors.append(final['reason'])
     if final.get('controls') != controls or controls != CONTROLS:
         errors.append('observed and required controls disagree')
     if roles != ['START'] * 2 + ['PRIMARY'] * (len(CONTROLS)-4) + ['END'] * 2:

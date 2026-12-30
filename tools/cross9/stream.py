@@ -95,6 +95,8 @@ def controls(cap, cursor, edition):
     while True:
         stop = cursor+FS
         left = max(0, cursor-512)
+        # The protected tag bank decimates by eight on the original ADC grid.
+        left -= left % 8
         raw = cap.window(left, stop+FS//5)
         tile_end = left+len(raw)
         for local, speed, score in tags(raw, wide=False):
@@ -113,9 +115,11 @@ def controls(cap, cursor, edition):
         cursor = stop
 
 
-def find_probe(cap, predicted, speed):
+def find_probe(cap, predicted, speed, origin):
     for radius in (8000, round(.32*STEP)):
         lo = max(0, round(predicted)-radius)
+        # Keep the factor-two probe filter on one sample phase for this allocation.
+        lo = max(0, lo - (lo-origin) % 2)
         raw = cap.window(lo, round(predicted)+radius+round(PROBE/.94))
         hits = [(p+lo, s, q) for p, s, q in tags(raw, wide=True)
                 if abs(p+lo-predicted) <= radius]
@@ -224,7 +228,7 @@ def allocation(cap, rec, release, pool):
     if header['profile'] != 6:
         raise ValueError('unsupported music profile')
     speed = 1 + rec['control_stats']['speed_fraction_p05_p50_p95'][1]
-    current = find_probe(cap, origin+(WIRE.GUARD+WIRE.WIDE_GUARD)/speed, speed)
+    current = find_probe(cap, origin+(WIRE.GUARD+WIRE.WIDE_GUARD)/speed, speed, origin)
     prev = None
     hi = origin
     for first in range(0, header['groups'], DEPTH):
@@ -234,7 +238,7 @@ def allocation(cap, rec, release, pool):
                 pos, probe_speed, strength = current
                 nxt = None
                 if i+1 < header['groups']:
-                    nxt = find_probe(cap, pos+STEP/speed, speed)
+                    nxt = find_probe(cap, pos+STEP/speed, speed, origin)
                 left = prev if prev is not None else pos
                 right = nxt[0] if nxt is not None else pos
                 intervals = int(prev is not None)+int(nxt is not None)
@@ -298,6 +302,9 @@ def receive(args, worker_cpus=None):
                 reason = str(error)
         valid = bool(release.count and ids==list(range(len(ids))) and roles[:2]==['START','START']
                      and roles[-2:]==['END','END'] and release.complete and release.digest.hexdigest()==seal)
+        if not valid and reason == 'both protected ends':
+            reason = ('missing source groups' if not release.complete else
+                      'protected controls or ordered source digest disagree')
         release.event(end=True, controls=[60000+i for i in ids], complete=valid, reason=reason,
                       ordered_available_bytes=release.count, sha256=release.digest.hexdigest(),
                       checked_rows=release.total_checked, repair_blocks=release.blocks,

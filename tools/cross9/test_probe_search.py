@@ -3,9 +3,24 @@ import unittest
 
 from probe_search import cc, fb, np, tags
 from radio import tag
+from stream import find_probe
 
 
 class ProbeSearchTests(unittest.TestCase):
+    def test_adjacent_predictions_preserve_probe_phase(self):
+        origin, frame = 301, 24001
+        clip = np.zeros((48000, 2), dtype='<i4')
+        chirp = cc.five_receive.reference(cc.five_receive.WIDE)
+        clip[frame:frame+len(chirp)] = np.int32(chirp[:, None]*2**29)
+        class Input:
+            def window(self, lo, hi):
+                return clip[lo:hi]
+        fb.rx.SCALE = 2**31
+        for predicted in (frame-1, frame, frame+2):
+            pos, speed, score = find_probe(Input(), predicted, 1., origin)
+            self.assertEqual((pos, speed), (frame, 1.))
+            self.assertGreater(score, .9)
+
     def test_valid_window_edges_and_silence(self):
         fb.rx.SCALE = 2**31
         for wide, chirp, baseline in (
