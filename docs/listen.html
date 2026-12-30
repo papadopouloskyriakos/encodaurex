@@ -13,7 +13,7 @@
   <meta property="og:image" content="https://papadopouloskyriakos.github.io/encodaurex/img/encodaurex-tape-bench.jpg">
   <meta property="og:image:alt" content="The AUREX cassette deck and stereo audio board used for the tape test">
   <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="listening/compare.css?v=3">
+  <link rel="stylesheet" href="listening/compare.css?v=4">
   <script src="listening/compare.js?v=2" defer></script>
   <style>
     :root { color-scheme: light; font-family: system-ui, sans-serif; color: #201d18; background: #faf7ef; }
@@ -70,10 +70,12 @@
       <h2 id="quick-title">Five-layer Mozart · 30 kb/s stereo audio</h2>
       <p>Sonata K. 311 · First movement · 0:00–0:20</p>
       <div class="quick-pair">
-        <div><h3 id="quick-five-title">Play five-layer tape decode</h3>
-          <audio id="quick-five" aria-labelledby="quick-five-title" controls preload="none" src="listening/clips/mozart-k311-30.flac"></audio></div>
-        <div><h3 id="quick-source-title">Play Source</h3>
-          <audio id="quick-source" aria-labelledby="quick-source-title" controls preload="none" src="listening/clips/mozart-k311-source.flac"></audio></div>
+        <div><a class="start-audio" data-player="quick-five" href="listening/clips/mozart-k311-30.flac">Play five-layer tape decode</a>
+          <div hidden><h3 id="quick-five-title">Five-layer tape decode</h3>
+            <audio id="quick-five" aria-labelledby="quick-five-title" controls preload="none"></audio></div></div>
+        <div><a class="start-audio" data-player="quick-source" href="listening/clips/mozart-k311-source.flac">Play Source</a>
+          <div hidden><h3 id="quick-source-title">Source</h3>
+            <audio id="quick-source" aria-labelledby="quick-source-title" controls preload="none"></audio></div></div>
       </div>
       <p class="quick-links"><a href="#programme">Full programme · 28:55</a> <a href="#compare">Compare blind</a></p>
     </section>
@@ -83,11 +85,13 @@
     <p>Six performances, 28:55.903. One write and one playback recovered all five nominal 6 kb/s codec layers. Switch between the tape decode and the encoder input at the same point.</p>
     <div class="players">
       <div class="player"><h3 id="full-five-title">Five-layer tape decode · 30 kb/s</h3>
-        <audio id="full-five" aria-labelledby="full-five-title" controls preload="none" src="https://github.com/papadopouloskyriakos/encodaurex/releases/download/mozart-side-a-1832066059/mozart-side-a-five-layer.flac"></audio>
+        <a class="start-audio" data-player="full-five" href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/mozart-side-a-1832066059/mozart-side-a-five-layer.flac">Play full five-layer Mozart</a>
+        <div hidden><audio id="full-five" aria-labelledby="full-five-title" controls preload="none"></audio></div>
         <div class="files"><a href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/mozart-side-a-1832066059/mozart-side-a-five-layer.flac">Download five-layer FLAC · 80.4 MB</a></div>
       </div>
       <div class="player"><h3 id="full-source-title">Source · original encoder input</h3>
-        <audio id="full-source" aria-labelledby="full-source-title" controls preload="none" src="https://github.com/papadopouloskyriakos/encodaurex/releases/download/mozart-side-a-1832066059/mozart-side-a-source.flac"></audio>
+        <a class="start-audio" data-player="full-source" href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/mozart-side-a-1832066059/mozart-side-a-source.flac">Play full Source</a>
+        <div hidden><audio id="full-source" aria-labelledby="full-source-title" controls preload="none"></audio></div>
         <div class="files"><a href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/mozart-side-a-1832066059/mozart-side-a-source.flac">Download Source FLAC · 97.1 MB</a></div>
       </div>
     </div>
@@ -161,13 +165,15 @@
     <section id="original" class="player" aria-labelledby="original-title">
       <h2 id="original-title">Original WAV</h2>
       <p>The 48 kHz stereo master used as the encoder input.</p>
-      <audio id="original-audio" controls preload="none" aria-label="Play the original Wagner recording" src="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-side-b-original-48k.wav"></audio>
+      <a class="start-audio" data-player="original-audio" href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-side-b-original-48k.wav">Play original Wagner</a>
+      <div hidden><audio id="original-audio" controls preload="none" aria-label="Play the original Wagner recording"></audio></div>
       <div class="files"><a href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-side-b-original-48k.wav">Open original WAV</a></div>
     </section>
     <section id="tape" class="player" aria-labelledby="tape-title">
       <h2 id="tape-title">Wagner tape decode · 18 kb/s</h2>
       <p>One continuous offline decode of all 12 stereo EnCodec codebooks recovered from tape. The three layers carry about 6 kb/s each.</p>
-      <audio id="tape-audio" controls preload="none" aria-label="Play the three-layer Wagner tape decode" src="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-offline-tape-reconstruction.wav"></audio>
+      <a class="start-audio" data-player="tape-audio" href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-offline-tape-reconstruction.wav">Play Wagner tape decode</a>
+      <div hidden><audio id="tape-audio" controls preload="none" aria-label="Play the three-layer Wagner tape decode"></audio></div>
       <div class="files"><a href="https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-offline-tape-reconstruction.wav">Open decoded WAV</a></div>
     </section>
   </div>
@@ -208,6 +214,24 @@
     if (Math.abs(player.currentTime - seconds) > 0.05) {
       player.currentTime = Math.min(seconds, player.duration);
     }
+  }
+  // Some mobile browsers fetch media even with preload="none". Attach it on Play.
+  for (const link of document.querySelectorAll("a[data-player]")) {
+    const player = document.getElementById(link.dataset.player);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = link.className;
+    button.textContent = link.textContent;
+    button.setAttribute("aria-controls", player.id);
+    link.replaceWith(button);
+    button.addEventListener("click", () => {
+      player.src = link.href;
+      player.parentElement.hidden = false;
+      button.remove();
+      player.focus();
+      // The native controls remain available if the browser interrupts playback.
+      player.play().catch(() => {});
+    });
   }
   // Keep a separate position for each pair of recordings.
   function pairPlayers(players, shouldMatch) {
