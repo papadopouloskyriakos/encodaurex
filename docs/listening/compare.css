@@ -61,3 +61,15 @@ nav span a { font-weight: 500; }
   .audition small { flex-basis: 100%; }
   .section-heading { align-items: start; }
 }
+
+@media (max-width: 24rem) {
+  .intro { margin-top: 1rem; }
+  .intro .eyebrow { letter-spacing: .04em; margin-bottom: .4rem; }
+  .intro .lead p, .intro .quick p { line-height: 1.4; }
+  .quick { padding: .8rem; }
+  .quick-pair { gap: .45rem; }
+}
+@media (max-width: 21.5rem) {
+  .quick-pair > div { display: grid; grid-template-columns: 6.4rem minmax(0, 1fr); gap: .3rem; align-items: center; }
+  .quick-pair h3 { font-size: .91rem; margin: 0; }
+}
