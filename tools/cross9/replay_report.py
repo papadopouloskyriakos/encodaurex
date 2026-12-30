@@ -95,6 +95,7 @@ def main():
                   player_exit=args.player_exit, reason=rx['reason'], player_reasons=play['reasons'],
                   source_bytes=play['source_bytes'], source_sha256=play['source_sha256'],
                   controls=len(play['controls']), receiver_wall_s=rx['wall_s'],
+                  receiver_worker_cpu_s=rx.get('worker_cpu_s'),
                   first_source_receiver_s=source.get('wall_s'),
                   max_sampled_input_lag_s=rx['max_input_lag_s'] if args.paced else None,
                   first_source_player_s=delivery.get('available_s'), decoder_setup_s=play['decoder_setup_s'],
@@ -105,6 +106,8 @@ def main():
                   peak_queue_segments=play['peak_queued_segments'],
                   max_clock_wakeup_late_s=play['max_clock_wakeup_late_s'],
                   wakeups_over_one_period=play['wakeups_over_one_period'],
+                  decoder_inference_s=play['inference_total_s'],
+                  longest_segment_inference_s=play['inference_max_s'],
                   decoded_segments=play['decoded_segments'], hold_events=play['hold_events'],
                   longest_hold_s=max((e['frames']/RATE for e in events if e['event']=='hold'), default=0.),
                   missing_source_frames=play['missing_source_frames'], pcm=measurement)
