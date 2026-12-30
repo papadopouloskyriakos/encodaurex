@@ -4,6 +4,15 @@ nav span a { font-weight: 500; }
 .intro .eyebrow, .eyebrow { margin: 0 0 .7rem; color: #5a5143; font: 700 .73rem/1.45 system-ui, sans-serif; letter-spacing: .09em; text-transform: uppercase; }
 .intro div p + p { margin-top: .75rem; }
 .intro { padding-bottom: .4rem; }
+.quick { grid-column: 1 / -1; padding: clamp(1rem, 3vw, 1.5rem); border-left: .3rem solid #49665a; background: #eaf0e4; border-radius: .4rem; }
+.quick h2 { font: 500 clamp(1.5rem, 3.2vw, 2rem)/1.12 Georgia, serif; letter-spacing: -.025em; }
+.quick-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem 1.5rem; margin: .85rem 0; }
+.quick-pair h3, .programme h3 { font-size: 1rem; margin: 0 0 .35rem; }
+.quick-links { display: flex; flex-wrap: wrap; gap: .45rem 1.4rem; font-size: .95rem; font-weight: 650; }
+.programme { padding: 1.45rem 0; border-top: 1px solid #c8beb0; scroll-margin-top: 1rem; }
+.programme-credits { margin-top: .9rem; border-top: 0; padding: 0; }
+.programme-credits ol { padding-left: 1.6rem; }
+.track-time { display: inline-block; min-width: 3rem; font-variant-numeric: tabular-nums; }
 .comparison { padding: 1.45rem 0 2rem; border-top: 1px solid #c8beb0; scroll-margin: 1rem; }
 .section-heading { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1.5rem; }
 .section-heading h2, #wagner-title { font: 500 clamp(1.7rem, 4.4vw, 2.65rem)/1.12 Georgia, serif; letter-spacing: -.035em; }
@@ -46,6 +55,8 @@ nav span a { font-weight: 500; }
 #wagner { border-top: 1px solid #c8beb0; padding-top: 1.65rem; scroll-margin: 1rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
 @media (max-width: 43rem) {
+  .intro img { order: 1; }
+  .quick-pair { grid-template-columns: 1fr; }
   .comparison { padding-top: 1rem; }
   .audition small { flex-basis: 100%; }
   .section-heading { align-items: start; }
