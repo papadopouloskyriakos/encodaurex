@@ -145,6 +145,7 @@ class Releases:
         self.complete = True
         self.count = self.total_checked = self.blocks = 0
         self.worker_cpu = 0.
+        self.pending_block = None
 
     def event(self, **obj):
         obj.update(edition=self.edition, adc_ready_frame=self.cap.through,
@@ -174,6 +175,12 @@ class Releases:
             self.complete = False
         self.event(**payload)
 
+    def flush(self):
+        if self.pending_block is not None:
+            _, finish = self.pending_block
+            self.pending_block = None
+            finish()
+
     def block(self, pool, jobs, first_gid):
         pending = []
         results = {}
@@ -192,10 +199,25 @@ class Releases:
         for job in jobs:
             cached.append(job)
             pending.append(pool.submit(demod, job, 'pooled', {}))
+            # Start at most three groups of the next block while the previous
+            # workers finish. Publication and outer repair remain in tape order.
+            if self.pending_block is not None:
+                prior, _ = self.pending_block
+                if len(pending) < 3 and not all(f.done() for f in prior):
+                    continue
+                self.flush()
             while len(results)<len(pending) and pending[len(results)].done():
                 accept(len(results))
-        while len(results)<len(pending):
-            accept(len(results))
+        self.flush()
+
+        def finish():
+            while len(results)<len(pending):
+                accept(len(results))
+            self.repair(pool, cached, results, first_gid)
+
+        self.pending_block = pending, finish
+
+    def repair(self, pool, cached, results, first_gid):
         depth = len(cached)
         if not depth:
             return
@@ -294,7 +316,10 @@ def receive(args, worker_cpus=None):
                                   tag_frame=last_tag, control_end=rec['control']['end'])
                     for gid in range(release.next_gid, h['first_gid']):
                         release.group(gid, [], 0, 'missing allocation')
-                    cursor = allocation(cap, rec, release, pool)
+                    try:
+                        cursor = allocation(cap, rec, release, pool)
+                    finally:
+                        release.flush()
                     if roles[-2:] == ['END','END']:
                         reason = 'both protected ends'
                         break
