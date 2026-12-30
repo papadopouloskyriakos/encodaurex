@@ -133,7 +133,7 @@ def demod(args, method, seed):
     r1.PCM = fb.pcm = raw
     fb.rx.SCALE = 2**31
     local = None if strength is None else (pos, probe_speed, strength)
-    _, _, rec, metrics = r1.attempt(((h,lo,hi,pos,local),spacing,method,seed))
+    _, _, rec, metrics = r1.attempt(((h,lo,hi,pos,local),spacing,method,seed), streaming=True)
     return ({int(i): bytes.fromhex(word) for i,word in rec['packets'].items()} if rec else {}), metrics['cpu_s']
 
 
@@ -284,6 +284,12 @@ def allocation(cap, rec, release, pool):
     return hi-FS//8
 
 
+def worker_affinity(cpus, share):
+    os.sched_setaffinity(0, cpus)
+    if share:
+        os.nice(3)
+
+
 def receive(args, worker_cpus=None):
     cap = Capture(args)
     args.out.mkdir(mode=0o700)
@@ -294,8 +300,8 @@ def receive(args, worker_cpus=None):
         seal, last_tag = None, -1
         reason = 'input ended'
         with ProcessPoolExecutor(max_workers=args.workers, mp_context=multiprocessing.get_context('fork'),
-                                 initializer=os.sched_setaffinity if worker_cpus else None,
-                                 initargs=(0, worker_cpus) if worker_cpus else ()) as pool:
+                                 initializer=worker_affinity if worker_cpus else None,
+                                 initargs=(worker_cpus, args.share_coordinator) if worker_cpus else ()) as pool:
             try:
                 cursor = cap.first
                 while True:
@@ -344,6 +350,8 @@ def main():
     p.add_argument('--edition', required=True, type=int)
     p.add_argument('--workers', default=4, type=int)
     p.add_argument('--coordinator-cpu', type=int, help='reserve one allowed CPU for chirp and control detection')
+    p.add_argument('--share-coordinator', action='store_true',
+                   help='also let lower-priority receive workers use the coordinator CPU while idle')
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('--paced', action='store_true', help='release archived samples on a real 48 kHz clock')
     mode.add_argument('--closed-flag', type=Path, help='follow a growing capture until the producer creates this flag')
@@ -357,13 +365,15 @@ def main():
         p.error('invalid capture limits')
     os.umask(0o077)
     if a.coordinator_cpu is None:
+        if a.share_coordinator:
+            p.error('--share-coordinator requires --coordinator-cpu')
         return receive(a)
     allowed = os.sched_getaffinity(0)
     if a.coordinator_cpu not in allowed or len(allowed) < 2:
         p.error('coordinator and workers require distinct CPUs in the current affinity mask')
     try:
         os.sched_setaffinity(0, {a.coordinator_cpu})
-        return receive(a, allowed - {a.coordinator_cpu})
+        return receive(a, allowed if a.share_coordinator else allowed - {a.coordinator_cpu})
     finally:
         os.sched_setaffinity(0, allowed)
 

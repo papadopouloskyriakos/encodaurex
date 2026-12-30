@@ -60,7 +60,8 @@ def main():
     groups = args.out/'groups'
     common = ['--edition', str(args.edition)]
     rx = ['taskset', '-c', '0-5,7', sys.executable, str(base/'stream.py'), str(args.wav), str(groups),
-          *common, '--workers', '6', '--coordinator-cpu', '7', '--paced', '--start-frame', str(args.start_frame)]
+          *common, '--workers', '7', '--coordinator-cpu', '7', '--share-coordinator',
+          '--paced', '--start-frame', str(args.start_frame)]
     if args.stop_frame is not None:
         rx += ['--stop-frame', str(args.stop_frame)]
     music = ['taskset', '-c', '6', sys.executable, str(base/'play.py'), *common, '--blocks', str(groups),

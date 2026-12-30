@@ -17,19 +17,35 @@ def admit(rows,k,word,h):
     inspect_packet(word,h['edition'],h['first_gid'],k)
     if k in rows and rows[k]!=word:raise ValueError('Conflicting CRC-checked packets')
     rows[k]=word
-def pooled(slots,rows,h):
+def pooled(slots,rows,h,streaming=False):
     X,_=coherent_design(slots,False)
-    trail=[len(rows)]
-    for _ in range(5):
-        soft=soft_group(slots,X,rows)
-        for k,word in enumerate(soft):
-            if k in rows:continue
-            pkt=fb.decode_word(word,k,h['edition'],h['first_gid'])
-            if pkt:admit(rows,k,pkt,h)
-        trail.append(len(rows))
-        if len(rows)==20 or trail[-1]==trail[-2]:break
+    def collect(observed, fast):
+        trail=[len(observed)]
+        for _ in range(5):
+            soft=soft_group(slots,X,observed,streaming=fast)
+            for k,word in enumerate(soft):
+                if k in observed:continue
+                pkt=fb.decode_word(word,k,h['edition'],h['first_gid'])
+                if pkt:admit(observed,k,pkt,h)
+            trail.append(len(observed))
+            if len(observed)==20 or trail[-1]==trail[-2]:break
+        return trail
+    if not streaming:
+        return collect(rows,False)
+    candidates=rows.copy()
+    try:
+        trail=collect(candidates,True)
+        if len(candidates)==20:
+            rows.update(candidates)
+            return trail
+    except np.linalg.LinAlgError:
+        pass
+    # Refit difficult groups on the original seeds, then reconcile all checked rows.
+    trail=collect(rows,False)
+    for k,word in candidates.items():
+        admit(rows,k,word,h)
     return trail
-def attempt(task):
+def attempt(task,streaming=False):
     job,speed,method,seed=task;h,lo,hi,pos,local=job
     start=time.process_time();raw=PCM[lo:hi]
     gid=h['first_gid'];ed=h['edition']
@@ -40,7 +56,7 @@ def attempt(task):
     if len(raw)>=48000//8:
         if method=='pooled':
             slots,b=getslots(raw,h['profile'],speed);detected=len(slots)
-            if slots:trail=pooled(slots,rows,h);timings.append([lo+b[0],lo+b[1]])
+            if slots:trail=pooled(slots,rows,h,streaming);timings.append([lo+b[0],lo+b[1]])
         else:
             ratio=h['centering_speed'] if method=='legacy-chirp' else speed
             subset,precise=cc.centered(raw,ratio)

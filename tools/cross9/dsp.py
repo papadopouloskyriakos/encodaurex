@@ -10,6 +10,8 @@ sys.path.insert(0,str(Path(__file__).resolve().parent/'runtime/frozen'))
 import feedback as fb
 import numpy as np
 from scipy import signal
+from scipy.linalg import solve
+from scipy.linalg.blas import cherk
 from scipy.ndimage import gaussian_filter1d
 cc, p, codec = fb.cc, fb.p, fb.codec
 
@@ -58,7 +60,34 @@ def coherent_design(slots,nonlinear):
         matrices.append(np.concatenate(X,axis=1))
     return np.array(matrices),shifts
 
-def soft_group(slots,X,packets,itercount=6):
+def streaming_fit(design):
+    matrix = np.asarray(design, dtype=np.complex64)
+    adjoint = matrix.conj().T
+    diagonal = np.diag_indices(matrix.shape[1])
+
+    def fit(target, weight):
+        weighted = matrix * np.sqrt(weight, dtype=np.float32).reshape(-1, 1)
+        # HERK on the Fortran-contiguous transpose gives the conjugate of A* W A.
+        gram = cherk(1., weighted.T).conj()
+        gram[diagonal] += .5
+        rhs = adjoint @ np.asarray((weight * target).ravel(), dtype=np.complex64)
+        return solve(gram, rhs, assume_a='pos', check_finite=False)
+    return matrix, fit
+
+
+def streaming_llr(values):
+    levels = np.array([-3., -1., 1., 3.]) / np.sqrt(10.)
+    variance = np.clip(np.mean(abs(values-nearest(values))**2, axis=1)*.55, .009, .065)
+    bits = []
+    for axis in (values.real, values.imag):
+        likelihood = -(axis[..., None]-levels)**2 / (2*variance[:, None, :, None])
+        a, b, c, d = np.moveaxis(likelihood, -1, 0)
+        bits.extend((np.logaddexp(c,d)-np.logaddexp(a,b),
+                     np.logaddexp(b,c)-np.logaddexp(a,d)))
+    return np.stack(bits, axis=-1)
+
+
+def soft_group(slots,X,packets,itercount=6,streaming=False):
     ids=sorted(slots); mods=[slots[i][0] for i in ids]
     tr=mods[0].train[2:-2];pi=mods[0].pilots;dt=mods[0].data
     T=np.stack([m.fixed for m in mods]); S,N,K=X.shape
@@ -73,6 +102,9 @@ def soft_group(slots,X,packets,itercount=6):
         rhs=A.conj().T@(w.ravel()*t.ravel())
         gram=A.conj().T@(w.reshape(-1,1)*A)
         return np.linalg.solve(gram+ridge*np.eye(K),rhs)
+    if streaming:
+        A, fit = streaming_fit(A)
+        X = A.reshape(S, N, K)
     for lane in (0,1):
         target=T[:,:,lane]
         wt=known.astype(float);wt[:,pi]*=.8
@@ -91,6 +123,9 @@ def soft_group(slots,X,packets,itercount=6):
             coef=fit(dec*oldgain*np.exp(1j*oldphase),weight)
         pred[:,:,lane]=(X@coef)*np.exp(-1j*oldphase)/oldgain
     soft=np.zeros((20,416,2,4))
+    if streaming:
+        soft[ids]=streaming_llr(pred[:,dt])
+        return codec.undo_layout(soft)
     for n,i in enumerate(ids):
         y=pred[n,dt];var=np.clip(np.mean(abs(y-nearest(y))**2,axis=0)*.55,.009,.065)
         soft[i]=fb.llr(y[None],var)[0]
