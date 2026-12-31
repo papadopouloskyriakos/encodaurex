@@ -8,7 +8,9 @@ cassette in Music Assistant.
 
 Cubie captures the native 48 kHz stereo input continuously. Each signed
 little-endian 32-bit ALSA sample contributes its high 16 bits to the network
-stream. Channels stay interleaved. Every listener receives the same live input,
+stream. Cubie sends 20 ms packets so Music Assistant's 100 ms idle timer has
+room for scheduling jitter. The level detector measures 100 ms windows.
+Channels stay interleaved. Every listener receives the same live input,
 including during tape stops. This path has no codec, modem or tape decoder.
 
 ## Install on the configured Cubie

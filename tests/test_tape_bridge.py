@@ -24,9 +24,9 @@ except ImportError as exc:
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/tape-bridge"))
-from bridge import CHANNELS, FRAMES, RATE, Bridge, Detector, application, pcm16
+from bridge import CHANNELS, LEVEL_FRAMES, RATE, Bridge, Detector, application, pcm16
 
-from hardware import GuardLock
+from hardware import STREAM_FRAMES, GuardLock
 
 
 class FileInput:
@@ -50,7 +50,7 @@ class FileInput:
 
     def level(self, left, right):
         temp = self.pcm.with_suffix(".new")
-        temp.write_bytes(struct.pack("<ii", left << 16, right << 16) * FRAMES)
+        temp.write_bytes(struct.pack("<ii", left << 16, right << 16) * STREAM_FRAMES)
         temp.replace(self.pcm)
 
     @contextmanager
@@ -114,8 +114,8 @@ class TestLevels(unittest.TestCase):
 
     def test_hysteresis_uses_consecutive_stereo_frames(self):
         detector = Detector(-45, 3, 20)
-        loud = struct.pack("<hh", 0, 16384) * FRAMES
-        quiet = bytes(4 * FRAMES)
+        loud = struct.pack("<hh", 0, 16384) * LEVEL_FRAMES
+        quiet = bytes(4 * LEVEL_FRAMES)
         for _ in range(29):
             self.assertFalse(detector.observe(loud)[1])
         self.assertEqual(detector.observe(quiet), (-120, False))
@@ -242,7 +242,16 @@ class TestBridge(unittest.IsolatedAsyncioTestCase):
             ):
                 for response in (a, b):
                     self.assertEqual(response.status, 200)
-                    self.assertEqual(await response.content.readexactly(4 * FRAMES), bytes(4 * FRAMES))
+                    # Music Assistant inserts silence after 100 ms without a packet.
+                    packet = bytearray()
+                    async with asyncio.timeout(2):
+                        while True:
+                            chunk, boundary = await response.content.readchunk()
+                            packet.extend(chunk)
+                            if boundary:
+                                break
+                            self.assertTrue(chunk, "EOF before the first complete HTTP chunk")
+                    self.assertEqual(packet, bytes(RATE * CHANNELS * 2 // 50))
                 self.file.level(-8192, 16384)
                 async with asyncio.timeout(2):
                     while True:
@@ -251,10 +260,10 @@ class TestBridge(unittest.IsolatedAsyncioTestCase):
                             self.assertEqual(json.loads(line[6:])["transport"], "stop")
                             break
                     for response in (a, b):
-                        block = bytes(4 * FRAMES)
+                        block = bytes(4 * STREAM_FRAMES)
                         while not any(block):
-                            block = await response.content.readexactly(4 * FRAMES)
-                        self.assertEqual(block, struct.pack("<hh", -8192, 16384) * FRAMES)
+                            block = await response.content.readexactly(4 * STREAM_FRAMES)
+                        self.assertEqual(block, struct.pack("<hh", -8192, 16384) * STREAM_FRAMES)
                 self.file.level(0, 0)
                 await self.wait_state(audio_present=False, transport="stop")
         self.assertEqual(self.file.sessions, 1)
