@@ -8,6 +8,7 @@ import wave
 
 import numpy as np
 
+from file_sink import clock_deadlines_met
 from music import RATE, STRIDE, require
 
 
@@ -87,11 +88,19 @@ def main():
     continuous = (complete and whole_audio and args.paced and
                   play['mode'] == 'clocked-software-sink' and
                   play['hold_frames'] == 0)
+    deadlines = clock_deadlines_met(play)
+    qualified = continuous and deadlines is True
     events = json.loads((args.pcm/'events.json').read_text())
     start = next((e['since_start_s'] for e in events if e['event']=='start'), None)
     report = dict(edition=rx['edition'], paced_input=args.paced, source_complete=complete,
                   full_pcm_within_four_counts=whole_audio,
-                  continuous_at_tape_speed=continuous if args.paced else None, receiver_exit=args.receiver_exit,
+                  gap_free_pcm=continuous if args.paced else None,
+                  continuous_at_tape_speed=qualified if args.paced else None,
+                  file_clock_deadlines_met=deadlines, clock_periods=play.get('clock_periods'),
+                  writes_over_one_period=play.get('writes_over_one_period'),
+                  max_clock_write_late_s=play.get('max_clock_write_late_s'),
+                  max_file_write_s=play.get('max_file_write_s'), worst_write_frame=play.get('worst_write_frame'),
+                  file_sync_s=play.get('file_sync_s'), receiver_exit=args.receiver_exit,
                   player_exit=args.player_exit, reason=rx['reason'], player_reasons=play['reasons'],
                   source_bytes=play['source_bytes'], source_sha256=play['source_sha256'],
                   controls=len(play['controls']), receiver_wall_s=rx['wall_s'],
@@ -115,7 +124,7 @@ def main():
                   longest_hold_s=max((e['frames']/RATE for e in events if e['event']=='hold'), default=0.),
                   missing_source_frames=play['missing_source_frames'], pcm=measurement)
     print(json.dumps(report, indent=2, allow_nan=False))
-    return 0 if (continuous if args.paced else complete and whole_audio) else 3
+    return 0 if (qualified if args.paced else complete and whole_audio) else 3
 
 
 if __name__ == '__main__':

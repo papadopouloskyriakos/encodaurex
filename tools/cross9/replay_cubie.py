@@ -8,6 +8,8 @@ import subprocess
 import sys
 import time
 
+from file_sink import clock_deadlines_met
+
 
 def observe():
     for side in ('p', 'c'):
@@ -72,7 +74,8 @@ def main():
     samples = peak = skin = 0
     max_gap = 0.
     start = previous = time.monotonic()
-    problem = None
+    problem = deadlines = None
+    continuous = False
     signal.signal(signal.SIGTERM, interrupted)
     signal.signal(signal.SIGHUP, interrupted)
     try:
@@ -103,6 +106,10 @@ def main():
                 if None not in exits:
                     break
                 time.sleep(.3)
+            play = json.loads((args.out/'pcm'/'receipt.json').read_text())
+            deadlines = clock_deadlines_met(play)
+            continuous = (exits == [0, 0] and play['outcome'] == 'COMPLETE' and
+                          play['hold_frames'] == play['missing_source_frames'] == 0 and deadlines is True)
     except (OSError, RuntimeError, KeyError, ValueError, KeyboardInterrupt) as error:
         problem = str(error) or type(error).__name__
     finally:
@@ -110,12 +117,15 @@ def main():
             stop(children)
         result = dict(reason=problem, exits=[c.returncode for c in children], peak_mc=peak,
                       skin_peak_mc=skin, wall_s=time.monotonic()-start, pcm_closed_samples=samples,
-                      max_sampler_gap_s=max_gap)
+                      max_sampler_gap_s=max_gap, file_clock_deadlines_met=deadlines,
+                      continuous_at_tape_speed=continuous)
         (args.out/'guard.json').write_text(json.dumps(result, indent=2)+'\n')
         print(json.dumps(result), flush=True)
     if problem:
         return 1
-    return 0 if result['exits'] == [0, 0] else 3
+    if result['exits'] != [0, 0]:
+        return 3
+    return 0 if continuous else 4
 
 
 if __name__ == '__main__':

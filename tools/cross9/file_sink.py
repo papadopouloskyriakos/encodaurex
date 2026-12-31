@@ -1,6 +1,7 @@
 """Bounded PCM transfer to an independently scheduled, file-only playback clock."""
 import ctypes
 import hashlib
+import io
 import multiprocessing as mp
 import os
 from pathlib import Path
@@ -20,6 +21,19 @@ def empty_result():
                 periods=0, late_wakeups=0, late_writes=0, max_wakeup_ns=0,
                 max_write_late_ns=0, max_write_ns=0, worst_write_frame=None,
                 sync_s=None, finalized=False, digest=hashlib.sha256().hexdigest(), events=[])
+
+
+def clock_deadlines_met(play):
+    """A legacy or empty receipt cannot qualify the file clock."""
+    if (play['mode'] != 'clocked-software-sink' or play['first_play_s'] is None or
+            'writes_over_one_period' not in play):
+        return None
+    frames = play['received_music_frames'] + play['missing_source_frames'] + play['hold_frames']
+    return (play['file_finalized'] and play['file_sync_s'] is not None and
+            play['period_frames'] == PERIOD and frames > 0 and
+            play['clock_periods'] == (frames + PERIOD - 1) // PERIOD and
+            play['wakeups_over_one_period'] == play['writes_over_one_period'] == 0 and
+            0 <= play['max_clock_wakeup_late_s'] <= play['max_clock_write_late_s'] <= PERIOD_NS / 1e9)
 
 
 class SegmentRing:
@@ -139,6 +153,14 @@ def consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, result, d
     result['drained'] = time.monotonic()
 
 
+class OutputFile(io.FileIO):
+    def write(self, data):
+        # wave assumes its stream accepts the entire chunk, including header patches.
+        if super().write(data) != len(data):
+            raise OSError('short write to output WAV')
+        return len(data)
+
+
 def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu, reply):
     result = empty_result()
     digest = hashlib.sha256()
@@ -147,7 +169,7 @@ def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu
         if cpu is not None:
             os.sched_setaffinity(0, {cpu})
         # FileIO submits each period to the kernel before the acceptance timestamp.
-        with open(path, 'wb', buffering=0) as output:
+        with OutputFile(path, 'wb') as output:
             with wave.open(output, 'wb') as wav:
                 wav.setparams((2, 2, RATE, 0, 'NONE', 'not compressed'))
                 consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, result, digest)
