@@ -4,6 +4,8 @@
 
 ![A cassette in the clear-lidded AUREX portable deck, cabled to the Cubie and its audio HAT on the test bench.](docs/img/encodaurex-tape-bench.jpg)
 
+![Yamaha KX-10 cassette deck with its display lit and the USB-connected StickS3 infrared controller at the front panel.](docs/img/yamaha-kx10-bench.jpg)
+
 **Can you flip a cassette in the middle of a guitar solo and hear every note?**
 
 EncodAurex is a DIY experiment in storing digital music on ordinary Type I
