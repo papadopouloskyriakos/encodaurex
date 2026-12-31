@@ -4,8 +4,10 @@ import hashlib
 import io
 import multiprocessing as mp
 import os
+import queue
 from pathlib import Path
 import stat
+import threading
 import time
 import wave
 
@@ -20,7 +22,9 @@ def empty_result():
     return dict(played=0, gaps=0, holds=0, hold_events=0, first=None, drained=None,
                 periods=0, late_wakeups=0, late_writes=0, max_wakeup_ns=0,
                 max_write_late_ns=0, max_write_ns=0, worst_write_frame=None,
-                sync_s=None, finalized=False, digest=hashlib.sha256().hexdigest(), events=[])
+                sync_s=None, finalized=False, clock_output=None, archive_blocks=0,
+                archive_bytes=0, max_archive_write_s=0., max_archive_lag_s=0.,
+                digest=hashlib.sha256().hexdigest(), events=[])
 
 
 def clock_deadlines_met(play):
@@ -161,18 +165,99 @@ class OutputFile(io.FileIO):
         return len(data)
 
 
+class ClockedFile:
+    """Write periods into a bounded Linux memory file while a second thread archives them."""
+    block_size = 25 * len(ZERO)
+    slots = 64
+
+    def __init__(self, wav, result):
+        self.wav, self.result = wav, result
+        self.fd = os.memfd_create('cross9-pcm')
+        try:
+            # Fault in all 16 seconds of storage before starting the sample clock.
+            if os.pwrite(self.fd, bytes(self.block_size * self.slots), 0) != self.block_size * self.slots:
+                raise OSError('could not reserve the PCM memory file')
+            self.available = threading.Semaphore(self.slots)
+            self.blocks = queue.SimpleQueue()
+            self.slot = self.used = 0
+            self.error = None
+            self.thread = threading.Thread(target=self.archive, daemon=True)
+            self.thread.start()
+        except BaseException:
+            os.close(self.fd)
+            raise
+
+    def archive(self):
+        try:
+            while (block := self.blocks.get()) is not None:
+                offset, size, sealed = block
+                pcm = os.pread(self.fd, size, offset)
+                if len(pcm) != size:
+                    raise OSError('short read from PCM memory file')
+                begin = time.monotonic()
+                self.wav.writeframesraw(pcm)
+                end = time.monotonic()
+                self.result['archive_blocks'] += 1
+                self.result['archive_bytes'] += size
+                self.result['max_archive_write_s'] = max(self.result['max_archive_write_s'], end-begin)
+                self.result['max_archive_lag_s'] = max(self.result['max_archive_lag_s'], end-sealed)
+                self.available.release()
+        except Exception as error:
+            self.error = error
+            self.available.release()
+
+    def seal(self):
+        self.blocks.put((self.slot * self.block_size, self.used, time.monotonic()))
+        self.slot = (self.slot + 1) % self.slots
+        self.used = 0
+
+    def writeframesraw(self, data):
+        # A partial final period or a following hold can straddle a storage block.
+        while data:
+            if not self.used:
+                self.available.acquire()
+            if self.error:
+                raise self.error
+            size = min(len(data), self.block_size - self.used)
+            if os.pwrite(self.fd, data[:size], self.slot * self.block_size + self.used) != size:
+                raise OSError('short write to PCM memory file')
+            self.used += size
+            if self.used == self.block_size:
+                self.seal()
+            data = data[size:]
+
+    def close(self):
+        try:
+            if self.used:
+                self.seal()
+            self.blocks.put(None)
+            self.thread.join()
+            if self.error:
+                raise self.error
+        finally:
+            os.close(self.fd)
+
+
 def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu, reply):
     result = empty_result()
     digest = hashlib.sha256()
     error = None
     try:
-        if cpu is not None:
-            os.sched_setaffinity(0, {cpu})
         # FileIO submits each period to the kernel before the acceptance timestamp.
         with OutputFile(path, 'wb') as output:
             with wave.open(output, 'wb') as wav:
                 wav.setparams((2, 2, RATE, 0, 'NONE', 'not compressed'))
-                consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, result, digest)
+                staged = None if fast or not hasattr(os, 'memfd_create') else ClockedFile(wav, result)
+                result['clock_output'] = 'bounded-memory-file' if staged else 'direct-wav'
+                try:
+                    if cpu is not None:
+                        os.sched_setaffinity(0, {cpu})
+                    consume(staged or wav, ring, abort, heartbeat, reserve_until, reserve, fast, result, digest)
+                finally:
+                    if staged:
+                        staged.close()
+                if staged and result['archive_bytes'] != FRAME_BYTES * (result['played'] + result['gaps'] + result['holds']):
+                    raise OSError('archived PCM length disagrees with the output clock')
             if stat.S_ISREG(os.fstat(output.fileno()).st_mode):
                 started = time.monotonic()
                 os.fsync(output.fileno())
