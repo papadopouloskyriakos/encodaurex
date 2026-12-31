@@ -61,6 +61,30 @@ def pcm16(raw):
     return bytes(pcm)
 
 
+class StreamGain:
+    def __init__(self, db):
+        if not 0 <= db <= 24:
+            raise ValueError("stream gain must be between 0 and 24 dB")
+        self.table = None
+        if db:
+            factor = 10 ** (db / 20)
+            self.table = array(
+                "h", (max(-32768, min(32767, round(x * factor))) for x in range(-32768, 32768))
+            )
+
+    def apply(self, pcm):
+        if self.table is None:
+            return pcm
+        samples = array("h")
+        samples.frombytes(pcm)
+        if sys.byteorder != "little":
+            samples.byteswap()
+        output = array("h", (self.table[x + 32768] for x in samples))
+        if sys.byteorder != "little":
+            output.byteswap()
+        return output.tobytes()
+
+
 class Subscribers:
     def __init__(self, size):
         self.size = size
@@ -90,11 +114,12 @@ class Subscribers:
 
 
 class Bridge:
-    def __init__(self, lock, board, sender, detector):
+    def __init__(self, lock, board, sender, detector, gain_db=0):
         self.lock = lock
         self.board = board
         self.sender = str(sender)
         self.detector = detector
+        self.gain = StreamGain(gain_db)
         self.state = {
             "audio_present": False,
             "level_dbfs": -120.0,
@@ -197,7 +222,8 @@ class Bridge:
                         level, present = self.detector.observe(level_window)
                         self.publish(busy=False, audio_present=present, level_dbfs=level)
                         level_window.clear()
-                    self.audio.send(pcm)
+                    if self.audio.clients:
+                        self.audio.send(self.gain.apply(pcm))
                     self.last_fault = None
             finally:
                 self.unavailable()
@@ -358,7 +384,10 @@ if __name__ == "__main__":
             for key, default in (("THRESHOLD_DBFS", -45), ("ON_SECONDS", 3), ("OFF_SECONDS", 20))
         )
     )
-    service = Bridge(lock, Board(lock), Path(__file__).resolve().parents[1] / "sticks3-ir", detector)
+    service = Bridge(
+        lock, Board(lock), Path(__file__).resolve().parents[1] / "sticks3-ir", detector,
+        gain_db=float(os.environ.get("BRIDGE_STREAM_GAIN_DB", 0)),
+    )
     secret = (Path(os.environ["CREDENTIALS_DIRECTORY"]) / "token").read_text().strip()
     web.run_app(
         application(service, secret), host=str(addr), port=8474, access_log=None, shutdown_timeout=4
