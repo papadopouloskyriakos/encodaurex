@@ -7,6 +7,7 @@ import os
 import queue
 from pathlib import Path
 import stat
+import sys
 import threading
 import time
 import wave
@@ -21,7 +22,7 @@ ZERO = bytes(PERIOD * FRAME_BYTES)
 def empty_result():
     return dict(played=0, gaps=0, holds=0, hold_events=0, first=None, drained=None,
                 periods=0, late_wakeups=0, late_writes=0, max_wakeup_ns=0,
-                max_write_late_ns=0, max_write_ns=0, worst_write_frame=None,
+                max_write_late_ns=0, max_write_ns=0, worst_write_frame=None, late_examples=[],
                 sync_s=None, finalized=False, clock_output=None, archive_blocks=0,
                 archive_bytes=0, max_archive_write_s=0., max_archive_lag_s=0.,
                 digest=hashlib.sha256().hexdigest(), events=[])
@@ -139,6 +140,8 @@ def consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, result, d
             result['periods'] += 1
             result['late_wakeups'] += wake_late > PERIOD_NS
             result['late_writes'] += write_late > PERIOD_NS
+            if write_late > PERIOD_NS and len(result['late_examples']) < 12:
+                result['late_examples'].append(dict(frame=submitted, wake_ns=wake_late, write_ns=accepted-wake))
             result['max_wakeup_ns'] = max(result['max_wakeup_ns'], wake_late)
             result['max_write_ns'] = max(result['max_write_ns'], accepted-wake)
             if write_late > result['max_write_late_ns']:
@@ -189,6 +192,7 @@ class ClockedFile:
 
     def archive(self):
         try:
+            shown = 0
             while (block := self.blocks.get()) is not None:
                 offset, size, sealed = block
                 pcm = os.pread(self.fd, size, offset)
@@ -202,6 +206,9 @@ class ClockedFile:
                 self.result['max_archive_write_s'] = max(self.result['max_archive_write_s'], end-begin)
                 self.result['max_archive_lag_s'] = max(self.result['max_archive_lag_s'], end-sealed)
                 self.available.release()
+                for sample in self.result['late_examples'][shown:]:
+                    print('File clock missed a period', sample, file=sys.stderr, flush=True)
+                    shown += 1
         except Exception as error:
             self.error = error
             self.available.release()
