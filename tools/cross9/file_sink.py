@@ -23,7 +23,7 @@ def empty_result():
     return dict(played=0, gaps=0, holds=0, hold_events=0, first=None, drained=None,
                 periods=0, late_wakeups=0, late_writes=0, max_wakeup_ns=0,
                 max_write_late_ns=0, max_write_ns=0, worst_write_frame=None, late_examples=[],
-                sync_s=None, finalized=False, clock_output=None, clock_scheduler=None, archive_blocks=0,
+                sync_s=None, finalized=False, clock_output=None, archive_blocks=0,
                 archive_bytes=0, max_archive_write_s=0., max_archive_lag_s=0.,
                 digest=hashlib.sha256().hexdigest(), events=[])
 
@@ -253,27 +253,7 @@ def exit_with_parent():
     os._exit(1)
 
 
-def request_realtime_clock():
-    """Ask the system broker for its lowest real-time priority on this thread only."""
-    import dbus
-    import resource
-
-    interface = 'org.freedesktop.RealtimeKit1'
-    proxy = dbus.SystemBus().get_object(interface, '/org/freedesktop/RealtimeKit1', introspect=False)
-    maximum = int(proxy.Get(interface, 'RTTimeUSecMax', dbus_interface='org.freedesktop.DBus.Properties'))
-    # Keep a tighter existing CPU limit. This clock sleeps on every healthy period.
-    soft, hard = resource.getrlimit(resource.RLIMIT_RTTIME)
-    cap = min(value for value in (maximum, 100000, hard) if value != resource.RLIM_INFINITY)
-    soft = cap if soft == resource.RLIM_INFINITY else min(soft, cap)
-    resource.setrlimit(resource.RLIMIT_RTTIME, (soft, cap))
-    proxy.MakeThreadRealtime(dbus.UInt64(threading.get_native_id()), dbus.UInt32(1), dbus_interface=interface)
-    policy = os.sched_getscheduler(0) & ~os.SCHED_RESET_ON_FORK
-    if policy not in (os.SCHED_RR, os.SCHED_FIFO) or os.sched_getparam(0).sched_priority != 1:
-        raise RuntimeError('the clock thread did not obtain real-time priority 1')
-    return 'SCHED_RR' if policy == os.SCHED_RR else 'SCHED_FIFO'
-
-
-def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu, realtime, reply):
+def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu, reply):
     result = empty_result()
     digest = hashlib.sha256()
     error = None
@@ -287,8 +267,6 @@ def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu
                 try:
                     if cpu is not None:
                         os.sched_setaffinity(0, {cpu})
-                    if realtime:
-                        result['clock_scheduler'] = request_realtime_clock()
                     consume(staged or wav, ring, abort, heartbeat, reserve_until, reserve, fast, result, digest)
                 finally:
                     if staged:
@@ -310,7 +288,7 @@ def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu
 
 
 class FileSink:
-    def __init__(self, path, reserve, slots, max_frames, fast, timeout, cpu=None, realtime=False):
+    def __init__(self, path, reserve, slots, max_frames, fast, timeout, cpu=None):
         ctx = mp.get_context('spawn')
         self.ring = SegmentRing(ctx, slots, max_frames)
         self.abort = ctx.Event()
@@ -322,7 +300,7 @@ class FileSink:
         self.reply, sender = ctx.Pipe(duplex=False)
         self.process = ctx.Process(target=write_output, daemon=True,
                                    args=(Path(path), self.ring, self.abort, self.heartbeat,
-                                         self.reserve_until, reserve, fast, cpu, realtime, sender))
+                                         self.reserve_until, reserve, fast, cpu, sender))
         self.process.start()
         sender.close()
 

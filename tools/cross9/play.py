@@ -70,8 +70,7 @@ def run(args):
     setup = time.monotonic() - started
     prog = Programme(args.edition)
     events, timings, sources = [], [], []
-    sink = FileSink(args.out/'accepted.wav', args.reserve, args.slots, STRIDE, args.fast,
-                    args.timeout, args.sink_cpu, args.rtkit_clock)
+    sink = FileSink(args.out/'accepted.wav', args.reserve, args.slots, STRIDE, args.fast, args.timeout, args.sink_cpu)
     origin = time.monotonic()
     final = None
     fence = args.resume_after_segment
@@ -165,7 +164,7 @@ def run(args):
                   clock_periods=output['periods'], writes_over_one_period=output['late_writes'],
                   max_clock_write_late_s=output['max_write_late_ns']/1e9,
                   max_file_write_s=output['max_write_ns']/1e9, worst_write_frame=output['worst_write_frame'],
-                  clock_scheduler=output['clock_scheduler'], clock_output=output['clock_output'], late_examples=output['late_examples'],
+                  clock_output=output['clock_output'], late_examples=output['late_examples'],
                   archive_blocks=output['archive_blocks'],
                   archive_bytes=output['archive_bytes'], max_archive_write_s=output['max_archive_write_s'],
                   max_archive_lag_s=output['max_archive_lag_s'], file_sync_s=output['sync_s'],
@@ -190,7 +189,6 @@ def main():
     p.add_argument('--input', type=Path, help='JSONL file, default is live standard input')
     p.add_argument('--replay-from', type=int, help='pace archived releases from this ADC frame')
     p.add_argument('--threads', type=int, default=2)
-    p.add_argument('--rtkit-clock', action='store_true', help='request thread-local priority 1 via RealtimeKit')
     p.add_argument('--sink-cpu', type=int, help='pin the independent file writer to this CPU')
     p.add_argument('--slots', type=int, default=24)
     p.add_argument('--reserve', type=float, default=8., help='startup seconds after first decoded PCM')
@@ -202,7 +200,7 @@ def main():
     a.blocks = a.blocks.resolve()
     if not (1 <= a.threads <= 8 and 1 <= a.slots <= 48 and 0 <= a.reserve <= 45 and
             1 <= a.timeout <= 600 and -1 <= a.resume_after_segment < 1819 and
-            not (a.fast and (a.replay_from is not None or a.rtkit_clock))):
+            not (a.fast and a.replay_from is not None)):
         p.error('invalid queue, clock or worker settings')
     return run(a)
 

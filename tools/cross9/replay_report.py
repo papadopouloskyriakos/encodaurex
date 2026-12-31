@@ -100,7 +100,7 @@ def main():
                   writes_over_one_period=play.get('writes_over_one_period'),
                   max_clock_write_late_s=play.get('max_clock_write_late_s'),
                   max_file_write_s=play.get('max_file_write_s'), worst_write_frame=play.get('worst_write_frame'),
-                  clock_scheduler=play.get('clock_scheduler'), clock_output=play.get('clock_output'), archive_bytes=play.get('archive_bytes'),
+                  clock_output=play.get('clock_output'), archive_bytes=play.get('archive_bytes'),
                   max_archive_write_s=play.get('max_archive_write_s'),
                   max_archive_lag_s=play.get('max_archive_lag_s'), file_sync_s=play.get('file_sync_s'), receiver_exit=args.receiver_exit,
                   player_exit=args.player_exit, reason=rx['reason'], player_reasons=play['reasons'],

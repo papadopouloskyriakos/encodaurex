@@ -68,7 +68,7 @@ def main():
         rx += ['--stop-frame', str(args.stop_frame)]
     music = ['taskset', '-c', '6', sys.executable, str(base/'play.py'), *common, '--blocks', str(groups),
              '--out', str(args.out/'pcm'), '--model', str(args.model), '--threads', '1',
-             '--sink-cpu', '5', '--rtkit-clock', '--slots', '40', '--reserve', '24']
+             '--sink-cpu', '5', '--slots', '40', '--reserve', '24']
     env = dict(os.environ, OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1', MKL_NUM_THREADS='1')
     children = []
     samples = peak = skin = 0
