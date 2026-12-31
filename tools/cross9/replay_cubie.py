@@ -66,9 +66,9 @@ def main():
           '--paced', '--start-frame', str(args.start_frame)]
     if args.stop_frame is not None:
         rx += ['--stop-frame', str(args.stop_frame)]
-    music = ['taskset', '-c', '6', sys.executable, str(base/'play.py'), *common, '--blocks', str(groups),
-             '--out', str(args.out/'pcm'), '--model', str(args.model), '--threads', '1',
-             '--sink-cpu', '5', '--clock-lead-ms', '3', '--slots', '40', '--reserve', '24']
+    music = ['taskset', '-c', '6,7', sys.executable, str(base/'play.py'), *common, '--blocks', str(groups),
+             '--out', str(args.out/'pcm'), '--model', str(args.model), '--threads', '2',
+             '--sink-cpu', '5', '--clock-lead-ms', '10', '--slots', '40', '--reserve', '24']
     env = dict(os.environ, OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1', MKL_NUM_THREADS='1')
     children = []
     samples = peak = skin = 0

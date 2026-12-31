@@ -48,7 +48,7 @@ python3 tools/cross9/replay_report.py "$run/groups" "$run/pcm" "$reference_wav" 
   --receiver-exit "${status[0]}" --player-exit "${status[1]}" > "$run/report.json"
 ```
 
-On the qualified Cubie A7Z, use the file replay supervisor with a Python environment containing the receiver and player dependencies. It requires closed capture and playback endpoints, samples all eight temperature zones and records both exit statuses in `guard.json`. CPU 5 runs the file clock at ordinary operator priority. It wakes 3 ms early and waits until each original period start before submitting PCM. CPU 6 runs FP32 decoding and drains the memory file to the WAV. Six lower-priority receive workers use CPUs 0–4 and 7, sharing CPU 7 with the coordinator. The startup reserve is 24 seconds.
+On the qualified Cubie A7Z, use the file replay supervisor with a Python environment containing the receiver and player dependencies. It requires closed capture and playback endpoints, samples all eight temperature zones and records both exit statuses in `guard.json`. CPU 5 runs the file clock at ordinary operator priority. It stays runnable between consecutive 10 ms periods and waits until each original period start before submitting PCM. Two ONNX inference threads share CPUs 6 and 7 to decode FP32 audio. The thread that drains the memory file to the WAV also runs on that pair. The receiver coordinator uses CPU 7. Its six lower-priority workers can run on CPUs 0–4 and 7. The startup reserve is 24 seconds.
 
 ```sh
 python3 tools/cross9/replay_cubie.py "$adc" "$new_run" --edition 1832066059 --model "$model"
