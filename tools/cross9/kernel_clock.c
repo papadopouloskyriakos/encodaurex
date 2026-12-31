@@ -18,7 +18,7 @@ static const int64_t billion = 1000000000;
 struct offset_range { int64_t low, high; };
 struct period {
     uint64_t marker[2];
-    int64_t deadline, stamps[2];
+    int64_t deadline, stamps[2], write_seen;
     struct offset_range offset;
     struct __kernel_timespec timer;
     unsigned bytes, completed, marked;
@@ -144,7 +144,13 @@ static int take_completion(struct clock_queue *q) {
     if (p->completed & (1u << step)) return -EPROTO;
     p->completed |= 1u << step;
     int expected = step == 0 ? -ETIME : step == 2 ? (int)p->bytes : (int)sizeof(uint64_t);
-    return res == expected ? 0 : res < 0 ? res : -EIO;
+    if (res != expected) return res < 0 ? res : -EIO;
+    if (step == 2) {
+        struct timespec now;
+        if (clock_gettime(CLOCK_MONOTONIC, &now)) return -errno;
+        p->write_seen = nanos(now);
+    }
+    return 0;
 }
 
 static int take_stamp(struct clock_queue *q) {
@@ -197,18 +203,17 @@ int cross9_clock_take(struct clock_queue *q, uint64_t seq, int64_t *wake, int64_
     /* The lower offset gives an upper bound on both monotonic event times. */
     *wake = p->stamps[0] - low;
     *accepted = p->stamps[1] - low;
+    if (p->write_seen < p->deadline) return -EPROTO;
     if (seq >= q->invalid_stamps_until && low <= high &&
-        *wake >= p->deadline && *accepted >= *wake) {
+        *wake >= p->deadline && *accepted >= *wake && p->write_seen >= *wake) {
+        /* Both observations independently prove that the complete write
+         * returned. A delayed trailing datagram need not hide an earlier CQE. */
+        if (p->write_seen < *accepted) *accepted = p->write_seen;
         q->oldest++;
         return 0;
     }
-    /* Every CQE, including the actual positional write, was checked above.
-     * Observation now gives a monotonic upper bound for both events, even
-     * when wall-clock stamps cannot certify this period. */
-    struct timespec observed;
-    if (clock_gettime(CLOCK_MONOTONIC, &observed)) return -errno;
-    *accepted = *wake = nanos(observed);
-    if (*accepted < p->deadline) return -EPROTO;
+    /* The verified write CQE also bounds its preceding timer and send. */
+    *accepted = *wake = p->write_seen;
     q->oldest++;
     return 1;
 }

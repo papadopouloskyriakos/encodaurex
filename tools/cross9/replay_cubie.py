@@ -65,7 +65,7 @@ def main():
     base = Path(__file__).resolve().parent
     groups = args.out/'groups'
     common = ['--edition', str(args.edition)]
-    rx = ['taskset', '-c', '0-5,7', sys.executable, str(base/'stream.py'), str(args.wav), str(groups),
+    rx = ['taskset', '-c', '0-4,6,7', sys.executable, str(base/'stream.py'), str(args.wav), str(groups),
           *common, '--workers', '6', '--coordinator-cpu', '7', '--share-coordinator',
           '--paced', '--start-frame', str(args.start_frame)]
     if args.stop_frame is not None:
