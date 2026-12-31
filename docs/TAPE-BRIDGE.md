@@ -27,7 +27,9 @@ sudo systemctl status encodaurex-tape-bridge.service
 sudo cat /etc/encodaurex-tape-bridge/token
 ```
 
-The installer creates a root-only token once. systemd passes it to the service
+The installer enables systemd lingering for the bench account so its PipeWire
+user bus survives logout and starts at boot. It creates a root-only token once.
+systemd passes the token to the service
 with `LoadCredential`. Use it only on the trusted LAN. The service binds the
 specific `BENCH_LAN_IP` in `/etc/encodaurex-lan/network`. It runs separately
 from the bench console. Set any of the following in
@@ -43,7 +45,9 @@ Each deployment retains its source under
 `/usr/local/libexec/encodaurex-tape-bridge/releases/<commit>`. To roll back,
 rerun the installer from the earlier verified source with its commit. To
 decommission the listener, run
-`sudo systemctl disable --now encodaurex-tape-bridge.service`.
+`sudo systemctl disable --now encodaurex-tape-bridge.service`. If lingering
+was previously off and no other headless audio job needs it, run
+`sudo loginctl disable-linger <bench-user>` to restore that setting.
 
 ## HTTP v1
 
