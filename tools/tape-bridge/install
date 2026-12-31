@@ -59,8 +59,12 @@ unit_from_current() {
 }
 point "releases/$release" current
 unit_from_current
+linger_was_enabled=false
+if [[ -e /var/lib/systemd/linger/$bench_user ]]; then linger_was_enabled=true; fi
 start_release() {
-    systemd-analyze verify "$link" &&
+    # Keep the PipeWire user manager alive between logins and from boot.
+    loginctl enable-linger "$bench_user" &&
+        systemd-analyze verify "$link" &&
         systemctl daemon-reload &&
         systemctl enable "$unit" &&
         systemctl restart "$unit" &&
@@ -102,6 +106,7 @@ if ! start_release; then
         rm -f "$link" "$base/current"
         systemctl daemon-reload
     fi
+    if [[ $linger_was_enabled == false ]]; then loginctl disable-linger "$bench_user"; fi
     exit 1
 fi
 if [[ -n $previous && $previous != "releases/$release" ]]; then point "$previous" previous; fi
