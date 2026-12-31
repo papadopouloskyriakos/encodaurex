@@ -1,4 +1,5 @@
 """Exercise the native monotonic timer, PCM write and archive path."""
+import ctypes
 import hashlib
 import io
 import os
@@ -57,7 +58,7 @@ class NativeClockTests(unittest.TestCase):
             subprocess.run(['cc', '-fPIC', '-shared', str(here/'test_clock_write.c'), '-ldl',
                             '-o', shim], check=True)
             env = dict(os.environ, LD_PRELOAD=shim, ENCODAUREX_TEST_CLOCK_LIBRARY=str(Path(LIBRARY).resolve()))
-            subprocess.run([sys.executable, '-c', 'from test_native_clock import check_write; check_write()'],
+            subprocess.run([sys.executable, '-c', 'from test_native_clock import check_write, check_standby; check_write(); check_standby()'],
                            cwd=here, env=env, check=True, timeout=8)
 
     def test_only_the_writer_inherits_the_selected_cpu(self):
@@ -164,3 +165,41 @@ def check_write():
                         assert os.pread(fd, 4, 0) == b'abcd'
             finally:
                 clock.close()
+
+
+def check_standby():
+    cpus = sorted(os.sched_getaffinity(0))
+    count = ctypes.CDLL(None).cross9_test_write_calls
+    for both_delayed in (False, True):
+        with tempfile.TemporaryFile() as output:
+            rd, wr = os.pipe()
+            clock = PeriodQueue(LIBRARY, output.fileno(), cpu=cpus[0], standby_cpu=cpus[-1])
+            before = count()
+            try:
+                env = dict(CROSS9_TEST_CLOCK_GATE=str(rd), CROSS9_TEST_WRITE_MODE='count',
+                           CROSS9_TEST_WRITE_FD=str(output.fileno()))
+                if both_delayed:
+                    env['CROSS9_TEST_GATE_BOTH'] = '1'
+                with mock.patch.dict(os.environ, env):
+                    start = time.monotonic_ns() + 4 * PERIOD_NS
+                    chunks = [i.to_bytes(4, 'little') for i in range(8)]
+                    for i, data in enumerate(chunks):
+                        clock.put(start + i * PERIOD_NS, 4*i, data)
+                    if both_delayed:
+                        time.sleep(.09)
+                        os.write(wr, b'++')
+                    for i in range(len(chunks)):
+                        wake, accepted = clock.take()
+                        assert start+i*PERIOD_NS <= wake <= accepted
+                        if both_delayed and i == 0:
+                            assert accepted - start > PERIOD_NS
+                    if not both_delayed:
+                        assert clock.standby_periods == len(chunks)
+                    assert os.pread(output.fileno(), 32, 0) == b''.join(chunks)
+                    os.write(wr, b'++')
+                    clock.close()
+                    assert count() - before == len(chunks)
+            finally:
+                os.close(wr)
+                clock.close()
+                os.close(rd)

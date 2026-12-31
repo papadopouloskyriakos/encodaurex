@@ -184,11 +184,12 @@ def main():
         name = 'native-clock'
         cmd = command(name, 1752)
         cmd.remove('--fast')
-        cmd.extend(['--input', str(archive), '--reserve', '.35', '--clock-lead-ms', '5', '--clock-library', str(a.clock_library)])
+        cmd.extend(['--input', str(archive), '--reserve', '.35', '--clock-lead-ms', '1', '--standby-cpu', str(max(os.sched_getaffinity(0))), '--clock-library', str(a.clock_library)])
         with (a.out/(name+'.log')).open('xb') as log:
             child = subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, timeout=8)
         rec = json.loads((a.out/name/'receipt.json').read_text())
         assert child.returncode == 0 and rec['outcome'] == 'COMPLETE'
+        assert rec['standby_delay_ms'] == 2 and 0 <= rec['standby_periods'] <= rec['clock_periods']
         assert rec['clock_driver'] == 'native-pwrite' and rec['writer_window_periods'] == 25
         assert rec['hold_frames'] == 0 and rec['clock_periods'] == 44 and rec['received_music_frames'] == 20793
         assert np.array_equal(pcm(a.out/name), pcm(a.out/'verified'))

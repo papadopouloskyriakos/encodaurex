@@ -316,7 +316,7 @@ def exit_with_parent():
     os._exit(1)
 
 
-def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu, lead_ns, reply, clock_library=None):
+def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu, lead_ns, reply, clock_library=None, standby_cpu=None):
     result = empty_result()
     digest = hashlib.sha256()
     error = None
@@ -334,8 +334,9 @@ def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu
                     if clock_library:
                         if not staged:
                             raise ValueError('native clock requires a Linux PCM memory file')
-                        writer = PeriodQueue(clock_library, staged.fd, lead_ns // 1_000_000, cpu)
+                        writer = PeriodQueue(clock_library, staged.fd, lead_ns // 1_000_000, cpu, standby_cpu)
                         result['writer_window_periods'] = writer.capacity
+                        result['standby_delay_ms'] = writer.standby_delay_ms
                     consume(staged or wav, ring, abort, heartbeat, reserve_until, reserve, fast, lead_ns,
                             result, digest, writer)
                 except Exception:
@@ -346,6 +347,7 @@ def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu
                 finally:
                     if writer:
                         result['clock_thread_cpu_s'] = writer.close()
+                        result['standby_periods'] = writer.standby_periods
                     if staged:
                         staged.close()
                 frames = result['played'] + result['gaps'] + result['holds']
@@ -365,7 +367,7 @@ def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu
 
 
 class FileSink:
-    def __init__(self, path, reserve, slots, max_frames, fast, timeout, cpu=None, lead_ms=0, clock_library=None):
+    def __init__(self, path, reserve, slots, max_frames, fast, timeout, cpu=None, lead_ms=0, clock_library=None, standby_cpu=None):
         ctx = mp.get_context('spawn')
         self.ring = SegmentRing(ctx, slots, max_frames)
         self.abort = ctx.Event()
@@ -377,7 +379,7 @@ class FileSink:
         self.reply, sender = ctx.Pipe(duplex=False)
         self.process = ctx.Process(target=write_output, daemon=True,
                                    args=(Path(path), self.ring, self.abort, self.heartbeat,
-                                         self.reserve_until, reserve, fast, cpu, lead_ms * 1000000, sender, clock_library))
+                                         self.reserve_until, reserve, fast, cpu, lead_ms * 1000000, sender, clock_library, standby_cpu))
         self.process.start()
         sender.close()
 
