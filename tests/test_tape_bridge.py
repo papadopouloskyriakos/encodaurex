@@ -24,7 +24,7 @@ except ImportError as exc:
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/tape-bridge"))
-from bridge import CHANNELS, LEVEL_FRAMES, RATE, Bridge, Detector, application, pcm16
+from bridge import CHANNELS, LEVEL_FRAMES, RATE, Bridge, Detector, StreamGain, application, pcm16
 
 from hardware import STREAM_FRAMES, GuardLock
 
@@ -108,6 +108,16 @@ class StickPTY:
 
 
 class TestLevels(unittest.TestCase):
+    def test_gain_is_unity_by_default_and_saturates_on_both_rails(self):
+        samples = struct.pack("<6h", -20000, 20000, 0, -100, 100, -1)
+        self.assertEqual(StreamGain(0).apply(samples), samples)
+        self.assertEqual(
+            StreamGain(18).apply(samples), struct.pack("<6h", -32768, 32767, 0, -794, 794, -8)
+        )
+        for value in (-1, 25, float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                StreamGain(value)
+
     def test_full_scale_and_channel_order(self):
         raw = struct.pack("<iiii", 0x7FFFFFFF, -0x80000000, 0xFFFF, -1)
         self.assertEqual(pcm16(raw), struct.pack("<hhhh", 32767, -32768, 0, -1))
@@ -268,6 +278,16 @@ class TestBridge(unittest.IsolatedAsyncioTestCase):
                 await self.wait_state(audio_present=False, transport="stop")
         self.assertEqual(self.file.sessions, 1)
         self.assertEqual(self.stick.frames, ["nec-fe01c03f"])
+
+    async def test_stream_gain_leaves_input_detection_at_raw_level(self):
+        self.bridge.gain = StreamGain(18)
+        self.file.level(64, -64)
+        state = await self.wait_state(level_dbfs=-54.2, audio_present=False)
+        async with self.client.get("/v1/stream", headers=self.headers) as response:
+            packet = await response.content.readexactly(4 * STREAM_FRAMES)
+        self.assertEqual(packet, struct.pack("<hh", 508, -508) * STREAM_FRAMES)
+        self.assertEqual(state["transport"], "unknown")
+        self.assertEqual(self.stick.frames, [])
 
     async def test_foreground_first_open_yields_and_restores(self):
         async with self.client.get("/v1/stream", headers=self.headers) as stream:

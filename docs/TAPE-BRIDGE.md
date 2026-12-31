@@ -42,6 +42,10 @@ from the bench console. Set any of the following in
 | `BRIDGE_THRESHOLD_DBFS` | −45 | Stereo RMS threshold in dBFS |
 | `BRIDGE_ON_SECONDS` | 3 | Uninterrupted time above threshold before programme starts |
 | `BRIDGE_OFF_SECONDS` | 20 | Uninterrupted time below threshold before programme ends |
+| `BRIDGE_STREAM_GAIN_DB` | 0 | Boost the outgoing cassette audio by 0–24 dB. The level meter and detector always use the original input. |
+
+Unity gain preserves every captured 16-bit sample. For a quiet tape, measure
+its loudest passage before applying gain. Peaks above full scale will clip.
 
 Each deployment retains its source under
 `/usr/local/libexec/encodaurex-tape-bridge/releases/<commit>`. To roll back,
