@@ -14,15 +14,26 @@ import unittest
 from unittest import mock
 import wave
 
-from file_sink import ClockedFile, FileSink, PERIOD, ZERO, clock_deadlines_met, empty_result
+from file_sink import ClockedFile, FileSink, PERIOD, ZERO, clock_deadlines_met, empty_result, wait_for_period
 
 
 class FileClockTests(unittest.TestCase):
+    def test_wake_lead_preserves_the_deadline_and_exposes_excess_delay(self):
+        deadline = 100_000_000
+        for oversleep, expected_late in [(0, 0), (10_450_000, 7_450_000), (15_000_000, 12_000_000)]:
+            with self.subTest(oversleep=oversleep):
+                after_sleep = 97_000_000 + oversleep
+                ticks = [0, after_sleep, max(deadline, after_sleep)]
+                with mock.patch('file_sink.time.monotonic_ns', side_effect=ticks), mock.patch('file_sink.time.sleep') as pause:
+                    actual = wait_for_period(deadline, 3_000_000)
+                pause.assert_called_once_with(.097)
+                self.assertEqual(actual - deadline, expected_late)
+
     def test_paused_clock_counts_misses_and_preserves_pcm(self):
         pcm = bytes(range(256)) * 450
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'output.wav'
-            sink = FileSink(path, 0, 2, len(pcm)//4, False, 3)
+            sink = FileSink(path, 0, 2, len(pcm)//4, False, 3, lead_ms=3)
             try:
                 started = sink.heartbeat.value
                 sink.submit((0, pcm, False))
