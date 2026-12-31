@@ -2,6 +2,7 @@
 """Receive ordered Cross9 music rows from an advancing 48 kHz stereo S32 WAV."""
 import argparse
 from concurrent.futures import ProcessPoolExecutor
+from functools import lru_cache
 import hashlib
 import json
 import multiprocessing
@@ -12,8 +13,9 @@ import sys
 import time
 
 import recover_adc as r1
-from cross_outer import DEPTH, decode_block, inspect_packet
+from cross_outer import DEPTH, decode_block, generator, inspect_packet, source_slots
 from dsp import cc, fb, np
+import physical
 from probe_search import tags
 
 FS = 48000
@@ -23,6 +25,33 @@ PROBE = WIRE.HALVES
 GROUP = 20 * 3432
 STEP = GROUP + PROBE + 2 * WIRE.WIDE_GUARD
 ROWS = 17
+parity_matrix = lru_cache(maxsize=DEPTH)(generator)
+
+
+def checked_block(packets, edition, first, depth):
+    """Use the received source directly when every systematic slot is present."""
+    if not 1 <= depth <= DEPTH:
+        raise ValueError('Invalid RS block depth')
+    sources = source_slots(depth)
+    if any(slot not in packets for slot in sources):
+        return decode_block(packets, edition, first, depth)
+
+    words = {}
+    parity = []
+    for slot, packet in packets.items():
+        if not 0 <= slot < depth * physical.N:
+            raise ValueError('Slot outside outer block')
+        group, row = divmod(slot, physical.N)
+        words[slot] = inspect_packet(packet, edition, first + group, row)
+        if row >= physical.K:
+            parity.append(slot)
+    if parity:
+        source = np.frombuffer(b''.join(words[i] for i in sources), dtype=np.uint8)
+        source = source.reshape(len(sources), physical.SIZE + 4)
+        expected = physical.dot(parity_matrix(depth)[parity], source)
+        if expected.tobytes() != b''.join(words[i] for i in parity):
+            raise ValueError('Outer parity inconsistent')
+    return {first * physical.K + i: words[slot][:-4] for i, slot in enumerate(sources)}
 
 
 class Capture:
@@ -233,7 +262,7 @@ class Releases:
                 results[i] = words
                 self.worker_cpu += cpu
         packets = {i*20+k:w for i,words in results.items() for k,w in words.items()}
-        rows = decode_block(packets, self.edition, first_gid, depth)
+        rows = checked_block(packets, self.edition, first_gid, depth)
         for gid in range(self.next_gid, first_gid+depth):
             ids = range(gid*ROWS,(gid+1)*ROWS)
             data = [rows[i] for i in ids] if all(i in rows for i in ids) else []
