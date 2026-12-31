@@ -23,7 +23,7 @@ def empty_result():
     return dict(played=0, gaps=0, holds=0, hold_events=0, first=None, drained=None,
                 periods=0, late_wakeups=0, late_writes=0, max_wakeup_ns=0,
                 max_write_late_ns=0, max_write_ns=0, worst_write_frame=None, late_examples=[],
-                sync_s=None, finalized=False, clock_output=None, archive_blocks=0,
+                sync_s=None, clock_thread_cpu_s=0., finalized=False, clock_output=None, archive_blocks=0,
                 archive_bytes=0, max_archive_write_s=0., max_archive_lag_s=0.,
                 digest=hashlib.sha256().hexdigest(), events=[])
 
@@ -89,7 +89,18 @@ class SegmentRing:
         return True, item
 
 
-def consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, result, digest):
+def wait_for_period(deadline, lead_ns):
+    remaining = deadline - time.monotonic_ns() - lead_ns
+    if remaining > 0:
+        time.sleep(remaining / 10**9)
+    # The lead only changes when the thread becomes runnable. Never submit early.
+    now = time.monotonic_ns()
+    while now < deadline:
+        now = time.monotonic_ns()
+    return now
+
+
+def consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, lead_ns, result, digest):
     while not abort.is_set():
         ready, item = ring.take(.05)
         if ready:
@@ -104,6 +115,7 @@ def consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, result, d
         reserve_until.value = time.monotonic() + reserve
         if abort.wait(reserve):
             return
+    cpu_start = time.thread_time()
     first = time.monotonic_ns()
     result['first'] = first / 10**9
     pos = submitted = 0
@@ -130,10 +142,7 @@ def consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, result, d
             pos += len(chunk)
         if not fast:
             deadline = first + submitted * 10**9 // RATE
-            left = deadline - time.monotonic_ns()
-            if left > 0:
-                time.sleep(left / 10**9)
-            wake = time.monotonic_ns()
+            wake = wait_for_period(deadline, lead_ns)
         wav.writeframesraw(chunk)
         accepted = time.monotonic_ns()
         if not fast:
@@ -160,6 +169,7 @@ def consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, result, d
     if not fast:
         abort.wait(max(0, (first + submitted * 10**9 // RATE - time.monotonic_ns()) / 10**9))
     result['drained'] = time.monotonic()
+    result['clock_thread_cpu_s'] = time.thread_time() - cpu_start
 
 
 class OutputFile(io.FileIO):
@@ -253,7 +263,7 @@ def exit_with_parent():
     os._exit(1)
 
 
-def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu, reply):
+def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu, lead_ns, reply):
     result = empty_result()
     digest = hashlib.sha256()
     error = None
@@ -267,7 +277,7 @@ def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu
                 try:
                     if cpu is not None:
                         os.sched_setaffinity(0, {cpu})
-                    consume(staged or wav, ring, abort, heartbeat, reserve_until, reserve, fast, result, digest)
+                    consume(staged or wav, ring, abort, heartbeat, reserve_until, reserve, fast, lead_ns, result, digest)
                 finally:
                     if staged:
                         staged.close()
@@ -288,7 +298,7 @@ def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu
 
 
 class FileSink:
-    def __init__(self, path, reserve, slots, max_frames, fast, timeout, cpu=None):
+    def __init__(self, path, reserve, slots, max_frames, fast, timeout, cpu=None, lead_ms=0):
         ctx = mp.get_context('spawn')
         self.ring = SegmentRing(ctx, slots, max_frames)
         self.abort = ctx.Event()
@@ -300,7 +310,7 @@ class FileSink:
         self.reply, sender = ctx.Pipe(duplex=False)
         self.process = ctx.Process(target=write_output, daemon=True,
                                    args=(Path(path), self.ring, self.abort, self.heartbeat,
-                                         self.reserve_until, reserve, fast, cpu, sender))
+                                         self.reserve_until, reserve, fast, cpu, lead_ms * 1000000, sender))
         self.process.start()
         sender.close()
 
