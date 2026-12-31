@@ -1,0 +1,108 @@
+#!/bin/bash
+# Install a verified release on a Cubie with the existing ULTRA V3 bench.
+set -euo pipefail
+umask 077
+export PATH=/usr/bin:/bin
+release=${1:?usage: install FULL_GIT_COMMIT}
+[[ $EUID == 0 && $release =~ ^[a-f0-9]{40}$ ]]
+src=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
+base=/usr/local/libexec/encodaurex-tape-bridge
+config=/etc/encodaurex-tape-bridge
+unit=encodaurex-tape-bridge.service
+link=/etc/systemd/system/$unit
+bench_user=$(systemctl show -p User --value encodaurex-bench.service)
+[[ $bench_user =~ ^[a-z_][a-z0-9_-]*$ && $(id -u "$bench_user") != 0 ]]
+[[ -r /etc/encodaurex-lan/network ]]
+systemctl is-active --quiet encodaurex-bench-guard.path
+/usr/bin/python3 -c 'import aiohttp, serial'
+install -d -m 0755 "$base" "$base/releases"
+exec 9>"$base/install.lock"
+flock -n 9
+previous=$(readlink "$base/current" || true)
+if [[ -e $link || -L $link ]]; then
+    [[ -n $previous && ! -L $link ]]
+    cmp "$link" "$base/$previous/$unit"
+fi
+stage=$(mktemp -d "$base/releases/.stage.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+install -d -m 0755 "$stage/tools/tape-bridge"
+install -m 0644 "$src"/tools/tape-bridge/{bridge,hardware}.py "$stage/tools/tape-bridge/"
+install -m 0755 "$src/tools/tape-bridge/foreground" "$stage/tools/tape-bridge/"
+install -m 0755 "$src/tools/sticks3-ir" "$stage/tools/"
+sed -e "s/@BENCH_USER@/$bench_user/g" -e "s/@BENCH_UID@/$(id -u "$bench_user")/g" \
+    "$src/hardware/cubie-a7z/ultra-v3/$unit.in" > "$stage/$unit"
+chmod 0644 "$stage/$unit"
+if [[ -d $base/releases/$release ]]; then
+    diff -qr "$stage" "$base/releases/$release"
+else
+    chmod 0755 "$stage"
+    mv -T "$stage" "$base/releases/$release"
+fi
+
+install -d -m 0700 "$config"
+if [[ ! -e $config/token ]]; then
+    # Publish the whole credential at once. Reinstalling keeps the configured token.
+    tmp_token=$(mktemp "$config/.token.XXXXXXXX")
+    python3 -c 'import secrets; print(secrets.token_urlsafe(32))' > "$tmp_token"
+    ln "$tmp_token" "$config/token"
+    rm "$tmp_token"
+fi
+[[ -s $config/token && ! -L $config/token && $(stat -c '%u:%a' "$config/token") == 0:600 ]]
+
+point() {
+    ln -s -- "$1" "$base/next.$$"
+    mv -Tf -- "$base/next.$$" "$base/$2"
+}
+unit_from_current() {
+    install -m 0644 "$base/current/$unit" "$link.new"
+    mv -Tf "$link.new" "$link"
+}
+point "releases/$release" current
+unit_from_current
+start_release() {
+    systemd-analyze verify "$link" &&
+        systemctl daemon-reload &&
+        systemctl enable "$unit" &&
+        systemctl restart "$unit" &&
+        python3 - "$config/token" <<'PY'
+from pathlib import Path
+from time import monotonic, sleep
+from urllib.error import URLError
+from urllib.request import ProxyHandler, Request, build_opener
+import json
+import shlex
+import sys
+
+network = Path("/etc/encodaurex-lan/network").read_text().splitlines()
+address, = shlex.split(next(row.split("=", 1)[1] for row in network if row.startswith("BENCH_LAN_IP=")))
+req = Request(f"http://{address}:8474/v1/state",
+              headers={"Authorization": "Bearer " + Path(sys.argv[1]).read_text().strip()})
+opener = build_opener(ProxyHandler({}))
+deadline = monotonic() + 15
+while monotonic() < deadline:
+    try:
+        with opener.open(req, timeout=1) as response:
+            state = json.load(response)
+        if state["sample_rate"] == 48000 and state["channels"] == 2:
+            break
+    except (OSError, URLError):
+        sleep(0.25)
+else:
+    sys.exit("Bridge LAN health check failed")
+PY
+}
+if ! start_release; then
+    if [[ -n $previous ]]; then
+        point "$previous" current
+        unit_from_current
+        systemctl daemon-reload
+        systemctl restart "$unit"
+    else
+        systemctl disable --now "$unit" || true
+        rm -f "$link" "$base/current"
+        systemctl daemon-reload
+    fi
+    exit 1
+fi
+if [[ -n $previous && $previous != "releases/$release" ]]; then point "$previous" previous; fi
+printf 'Enabled %s at release %s\n' "$unit" "$release"
