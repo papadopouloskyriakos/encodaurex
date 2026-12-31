@@ -29,11 +29,19 @@ class FileClockTests(unittest.TestCase):
                 pause.assert_called_once_with(.097)
                 self.assertEqual(actual - deadline, expected_late)
 
+    def test_full_period_lead_stays_runnable_until_the_scheduled_start(self):
+        deadlines = [100_000_000, 110_000_000]
+        ticks = [90_100_000, 99_999_999, deadlines[0], 100_100_000, 109_999_999, deadlines[1]]
+        with mock.patch('file_sink.time.monotonic_ns', side_effect=ticks), mock.patch('file_sink.time.sleep') as pause:
+            actual = [wait_for_period(deadline, 10_000_000) for deadline in deadlines]
+        pause.assert_not_called()
+        self.assertEqual(actual, deadlines)
+
     def test_paused_clock_counts_misses_and_preserves_pcm(self):
         pcm = bytes(range(256)) * 450
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'output.wav'
-            sink = FileSink(path, 0, 2, len(pcm)//4, False, 3, lead_ms=3)
+            sink = FileSink(path, 0, 2, len(pcm)//4, False, 3, lead_ms=10)
             try:
                 started = sink.heartbeat.value
                 sink.submit((0, pcm, False))

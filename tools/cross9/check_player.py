@@ -174,9 +174,10 @@ def main():
     cmd = command(name, 1751)
     cmd.remove('--fast')
     with (a.out/(name+'.log')).open('xb') as log:
-        child = subprocess.run(cmd + ['--input', str(archive), '--reserve', '1.2', '--slots', '1'],
+        child = subprocess.run(cmd + ['--input', str(archive), '--reserve', '1.2', '--slots', '1', '--clock-lead-ms', '10'],
                                stdout=log, stderr=subprocess.STDOUT, timeout=8)
     assert child.returncode == 0
+    assert json.loads((a.out/name/'receipt.json').read_text())['clock_lead_ms'] == 10
     results.append(dict(case=name, exit=0))
     (a.out/'results.json').write_text(json.dumps(results, indent=2)+'\n')
     print(f'{len(results)} player scenarios passed')

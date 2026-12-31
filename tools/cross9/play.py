@@ -9,7 +9,7 @@ import select
 import sys
 import time
 
-from file_sink import FileSink, PERIOD
+from file_sink import FileSink, PERIOD, PERIOD_NS
 from music import Decoder, GROUPS, Programme, RATE, ROW_BYTES, SOURCE_PER_GROUP, STRIDE, require
 
 CONTROLS = list(range(60000, 60019))
@@ -191,7 +191,7 @@ def main():
     p.add_argument('--input', type=Path, help='JSONL file, default is live standard input')
     p.add_argument('--replay-from', type=int, help='pace archived releases from this ADC frame')
     p.add_argument('--threads', type=int, default=2)
-    p.add_argument('--clock-lead-ms', type=int, choices=range(4), default=0,
+    p.add_argument('--clock-lead-ms', type=int, choices=range(PERIOD_NS // 1_000_000 + 1), default=0,
                    help='wake this many milliseconds early and wait until the original period start')
     p.add_argument('--sink-cpu', type=int, help='pin the independent file writer to this CPU')
     p.add_argument('--slots', type=int, default=24)
