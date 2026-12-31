@@ -23,6 +23,10 @@ The transport carried **34.999 kb/s** during payload bursts and **29.695 kb/s** 
 
 > **Earlier Side A result · 23.43757 kb/s from the operator’s PLAYING report to the reported side end.** One write and one playback of TDK B-60 Side A on 28–29 December 2026 yielded **5,348,880 ordered bytes**. The experimental receiver decoded the saved stereo recording offline. The file matched its pre-recording SHA-256. The frozen receiver recovered 4,827,424 bytes, and the four-byte correction-margin target remains unmet.
 
+## Choose the recording deck
+
+The AUREX and Yamaha profiles select the music encoder, modem waveform, timing pilot, error correction and receiver for each deck. [Master and receive a recording](tools/decks/README.md)
+
 ## Earlier Wagner Side B results
 
 The 29 December Side B read recovered all 1,739 three-layer music segments from a 28:41 programme. The short A/B compares the encoder input with music decoded on the Cubie while the AUREX played. The complete offline reconstruction and a separate clocked replay to the physical headphone device are also available. The [timed Cubie replay WAV](https://github.com/papadopouloskyriakos/encodaurex/releases/download/wagner-side-b-2026-12-29/wagner-clocked-tape-replay-pregain.wav) drained with 15.920 s of software holds and three device underruns. The uninterrupted zero-reserve physical headphone attempt stopped after about 80 s. Both protected END copies on this edition remain unverified.
