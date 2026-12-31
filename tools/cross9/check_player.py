@@ -139,26 +139,31 @@ def main():
         finally:
             if child.poll() is None:
                 child.kill()
-    # Route only wave.open's output to a real pipe with an open, stalled reader.
+    # Give the production file writer a real pipe with an open, stalled reader.
     # The player still uses its production decoder, submit loop and drain path.
-    for name, fence in [('blocked-submit', -1), ('blocked-drain', 1752)]:
+    for name, fence in [('blocked-submit', -1), ('blocked-drain', 1752), ('blocked-clocked-drain', 1752)]:
         fifo = a.out/(name+'.fifo')
         os.mkfifo(fifo)
         fd = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)
         fcntl.fcntl(fd, fcntl.F_SETPIPE_SZ, 4096)
-        script = ("import os, runpy, sys, wave\n"
-                  "script, sink = sys.argv[1:3]\n"
-                  "sys.path.insert(0, os.path.dirname(script))\n"
-                  "sys.argv = [script] + sys.argv[3:]\n"
-                  "open_wave = wave.open\n"
-                  "wave.open = lambda path, mode: open_wave(sink, mode)\n"
-                  "runpy.run_path(script, run_name='__main__')\n")
+        # Redirect the file path before starting the writer, including its spawned process.
+        script = ("import os, sys\n"
+                  "sys.path.insert(0, os.path.dirname(sys.argv[1]))\n"
+                  "import play\n"
+                  "path = sys.argv[2]\n"
+                  "sink = play.FileSink\n"
+                  "play.FileSink = lambda _, *args: sink(path, *args)\n"
+                  "sys.argv = sys.argv[1:2] + sys.argv[3:]\n"
+                  "raise SystemExit(play.main())\n")
         cmd = command(name, fence)
+        if name == 'blocked-clocked-drain':
+            cmd.remove('--fast')
+            cmd.extend(['--reserve', '0'])
         try:
             with (a.out/(name+'.log')).open('xb') as log:
                 child = subprocess.run([cmd[0], '-c', script, cmd[1], str(fifo), *cmd[2:],
                                         '--input', str(archive), '--slots', '1'],
-                                       stdout=log, stderr=subprocess.STDOUT, timeout=6)
+                                       stdout=log, stderr=subprocess.STDOUT, timeout=8)
         finally:
             os.close(fd)
         receipt = json.loads((a.out/name/'receipt.json').read_text())
