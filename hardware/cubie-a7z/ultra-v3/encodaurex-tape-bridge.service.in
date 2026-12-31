@@ -1,0 +1,30 @@
+[Unit]
+Description=Music Assistant cassette line input and playback transport
+Wants=network-online.target
+After=network-online.target encodaurex-bench-guard.path user@@BENCH_UID@.service
+Requires=encodaurex-bench-guard.path encodaurex-ultra-v3.service user@@BENCH_UID@.service
+
+[Service]
+Type=simple
+User=@BENCH_USER@
+SupplementaryGroups=audio dialout
+EnvironmentFile=/etc/encodaurex-lan/network
+EnvironmentFile=-/etc/encodaurex-tape-bridge/settings
+Environment=PATH=/usr/bin:/bin
+Environment=XDG_RUNTIME_DIR=/run/user/@BENCH_UID@ DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/@BENCH_UID@/bus LC_ALL=C PYTHONDONTWRITEBYTECODE=1
+LoadCredential=token:/etc/encodaurex-tape-bridge/token
+ExecStart=/usr/bin/python3 /usr/local/libexec/encodaurex-tape-bridge/current/tools/tape-bridge/bridge.py
+Restart=on-failure
+RestartSec=3
+KillMode=mixed
+TimeoutStopSec=35
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/run/encodaurex-bench-guard
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_UNIX AF_NETLINK
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Hold foreground priority through transport-only gaps of a compound board job.
+set -eu
+umask 077
+exec 9>>/run/encodaurex-bench-guard/lock
+exec "$@"

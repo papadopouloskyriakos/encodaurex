@@ -43,6 +43,8 @@ The AUREX recording pass used the new 28:52 master. The WM8960 drained all 83,13
 
 [Side A results and timeline](docs/TDK-FULL-SIDE.md) · [Validation plan](docs/VALIDATION.md) · [Live Tape goals](docs/CHARTER.md#live-tape) · [C++ migration ledger](docs/CPP-PORT.md) · [Brand kit](docs/brand/README.md)
 
+For ordinary music cassettes, the Cubie can stream the Yamaha line output directly to Music Assistant. [Tape deck bridge setup](docs/TAPE-BRIDGE.md)
+
 ## Related work and credit
 
 Magnus Gille’s **cassette-ai** explores how much digital data an ordinary cassette can carry reliably. Gille recovered Freedoom Episode 1 byte-for-byte from a physical C90 through a deck speaker and a phone microphone. In a separate wired test, his d2x modem recovered the same 150 KB test payload byte-for-byte on each channel through a UCA222 interface. Gille also made *DECODED*, a nine-track album whose sounds come from the modem signal itself. [cassette-ai](https://github.com/Magnus-Gille/cassette-ai) · [Gille’s README at the reviewed revision](https://github.com/Magnus-Gille/cassette-ai/blob/031886b66b6744060a17be4b226ac83731a30e08/README.md) · [Wired test log](https://github.com/Magnus-Gille/cassette-ai/blob/031886b66b6744060a17be4b226ac83731a30e08/STATUS.md) · [Freedoom demo](https://magnus-gille.github.io/cassette-ai/)

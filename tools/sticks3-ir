@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Send one infrared frame through a USB-connected EncodAurex StickS3."""
+
+import argparse
+import fcntl
+import os
+from pathlib import Path
+import re
+import secrets
+import sys
+import termios
+
+import serial
+
+
+def arguments():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", help="USB serial path (default: STICKS3_PORT or ~/.config/encodaurex/sticks3.port)")
+    parser.add_argument("--check", action="store_true", help="validate the offer and cancel it without emitting IR")
+    parser.add_argument("--claim", type=Path, help="reserve this new file before sending, to prevent accidental retries")
+    modes = parser.add_subparsers(dest="mode", required=True)
+    modes.add_parser("nec", help="send 32 bits in transmission order").add_argument("frame", help="eight hex digits")
+    raw = modes.add_parser("raw", help="send alternating mark/space durations, beginning with a mark")
+    raw.add_argument("carrier", type=int, help="carrier in Hz (20000–500000)")
+    raw.add_argument("timings", nargs="+", type=int, help="durations in microseconds")
+    args = parser.parse_args()
+    if args.mode == "nec":
+        digits = args.frame.lower().removeprefix("0x")
+        if not re.fullmatch("[0-9a-f]{8}", digits):
+            parser.error("NEC needs eight hex digits in transmission order")
+        args.spec = "nec-" + digits
+    else:
+        if not 20000 <= args.carrier <= 500000:
+            parser.error("carrier must be between 20000 and 500000 Hz")
+        if len(args.timings) > 512 or min(args.timings) < 1 or sum(args.timings) > 1000000:
+            parser.error("use up to 512 positive durations totaling at most 1000000 microseconds")
+        args.spec = f"raw-{args.carrier}-" + ",".join(map(str, args.timings))
+    if args.check and args.claim:
+        parser.error("--claim applies only to a transmission")
+    args.port = args.port or os.getenv("STICKS3_PORT")
+    if not args.port:
+        config = Path.home() / ".config/encodaurex/sticks3.port"
+        if not config.is_file():
+            parser.error("select the StickS3 with --port or STICKS3_PORT")
+        args.port = config.read_text().strip()
+    return args
+
+
+def claim_once(path, fields):
+    if path is None:
+        return
+    with path.open("x") as record:
+        record.write(fields + "\n")
+        record.flush()
+        os.fsync(record.fileno())
+    directory = os.open(path.parent, os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def exchange(link, line):
+    request = (line + "\n").encode("ascii")
+    if link.write(request) != len(request):
+        raise OSError("short USB write")
+    response = link.read_until(b"\n", 4352)
+    if not response.endswith(b"\n"):
+        raise OSError("incomplete USB reply")
+    return response[:-1].decode("ascii")
+
+
+def run():
+    args = arguments()
+    fields = f"{secrets.token_hex(16)} {args.spec}"
+    with serial.Serial(args.port, 115200, timeout=2, write_timeout=2, exclusive=True) as link:
+        fcntl.ioctl(link.fileno(), termios.TIOCEXCL)
+        try:
+            link.reset_input_buffer()
+            ready = exchange(link, "EA1 KX10-CHECK " + fields)
+            prefix = "EA1 KX10-READY " + fields + " "
+            ticket = ready.removeprefix(prefix)
+            if not ready.startswith(prefix) or not re.fullmatch("[0-9a-f]{24}", ticket):
+                raise ValueError("controller refused the offer or returned a mismatched READY")
+            if args.check:
+                if exchange(link, "EA1 CANCEL") != "EA1 REFUSED":
+                    raise ValueError("controller did not confirm cancellation")
+                print(f"READY cleared. Zero presses. {args.spec}")
+                return
+            claim_once(args.claim, fields)
+            confirmed = fields + " " + ticket
+            try:
+                response = exchange(link, "EA1 PRESS " + confirmed)
+            except (OSError, ValueError) as error:
+                raise RuntimeError(f"press outcome unknown ({error})") from error
+            if response != "EA1 ACK " + confirmed:
+                raise RuntimeError("press outcome unconfirmed")
+            print(f"Controller acknowledged one press. {args.spec}")
+        finally:
+            fcntl.ioctl(link.fileno(), termios.TIOCNXCL)
+
+
+if __name__ == "__main__":
+    try:
+        run()
+    except (OSError, ValueError, RuntimeError) as error:
+        sys.exit(f"sticks3-ir: {error}")
