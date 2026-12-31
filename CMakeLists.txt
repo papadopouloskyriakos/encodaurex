@@ -61,6 +61,9 @@ target_include_directories(encodaurex-benchmark-core PUBLIC native native/safety
 target_link_libraries(encodaurex-benchmark-core PUBLIC encodaurex-core)
 target_compile_options(encodaurex-benchmark-core PRIVATE -Wall -Wextra -Wpedantic -ffp-contract=off)
 if(BUILD_TESTING)
+  add_test(NAME side-capture-watchdog-renewal
+           COMMAND bash ${PROJECT_SOURCE_DIR}/tests/side_capture_ticket.sh ${PROJECT_SOURCE_DIR}/tools/side-capture/board)
+  set_tests_properties(side-capture-watchdog-renewal PROPERTIES TIMEOUT 20)
   add_test(NAME side-capture-file-and-fault
            COMMAND python3 ${PROJECT_SOURCE_DIR}/tests/side_capture.py $<TARGET_FILE:encodaurex-isolated-s32>)
   set_tests_properties(side-capture-file-and-fault PROPERTIES TIMEOUT 65)
