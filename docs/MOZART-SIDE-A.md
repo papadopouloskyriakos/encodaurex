@@ -46,9 +46,22 @@ Both machines started from frame zero of the original read04 ADC. The receiver r
 
 The first PCM was ready 8.590 s after the player observed START on the workhorse and 6.886 s on Cubie. The reference comparison spans 83,323,353 and 83,323,353 aligned frames respectively, with SNR of 80.40 and 80.40 dB. It verifies that every inserted hold is silent before removing it from the comparison. The file clock also recorded 131 and 2,061 writes more than one 10 ms period late. The longest late wakes were 0.086 s and 4.478 s. Hardware underruns require a wired test.
 
-Earlier Cubie runs stopped at the 45 s input-lag limit after 437,920 and 2,145,808 verified bytes. The released receiver shares FFT work across the chirp bank, runs a checked mixed-precision equalizer and lets group workers use the coordinator core when it is free. The guard observed both audio endpoints closed 5,959 times during the measured run. Peak temperature was 72.5 °C. The saved output was continuous. The Cubie file writer caught up after late wakeups, including one of 4.478 s. Sink scheduling remains a software issue for wired playback. [Combined measurements](results/mozart-file-replay.json)
+Earlier Cubie runs stopped at the 45 s input-lag limit after 437,920 and 2,145,808 verified bytes. The released receiver shares FFT work across the chirp bank, runs a checked mixed-precision equalizer and lets group workers use the coordinator core when it is free. The guard observed both audio endpoints closed 5,959 times during the measured run. Peak temperature was 72.5 °C. The saved output was continuous because the file writer caught up after late wakeups. [Combined measurements](results/mozart-file-replay.json)
 
 Separate unpaced workhorse runs on the full read02 and read04 captures both recovered 6,681,408 ordered bytes. The two FP32 output WAVs matched each other byte for byte and both were within two PCM16 counts of the original pre-write five-layer render across 83,323,353 stereo frames. The frozen cold receiver also repeated its complete independent verification of both physical captures.
+
+### File output deadlines on Cubie
+
+In a direct-to-eMMC test of 57 segments the slowest WAV write took 80.94 ms. Giving the file writer its own CPU still left 18 late writes. The revised player accepts each period into a preallocated memory file on CPU 5. A separate thread copies 250 ms blocks to eMMC and syncs the completed WAV. With the storage delay isolated, the full side still had one ordinary scheduler wakeup 10.449 ms late. The Cubie profile now wakes 3 ms early at ordinary priority and waits until the period start to write. Each period retains its original start time and 10 ms deadline, including when the archive fills its 16 seconds of storage.
+
+| Machine | Periods | Late wakeups | Late completed writes | Worst wakeup (ms) | Worst completed write (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cubie A7Z | 173,591 | 0 | 0 | 8.654 | 8.946 |
+| Workhorse | 173,591 | 322 | 326 | 288.861 | 288.904 |
+
+Both tests started from frame zero of read04 with a 24 s reserve and a 3 ms wake lead. The workhorse missed the software timing grade under this profile. Each persisted WAV contained all 83,323,353 frames with zero holds and zero missing-source frames. On each machine its PCM matched the earlier full-side replay byte for byte, within two PCM16 counts of the pre-write reference.
+
+Cubie first produced PCM 6.911 s after observing START. The clock thread used 542.5 CPU seconds over 1,735.9 seconds of programme. Peak sampled input lag was 11.841 s. The slowest eMMC archive write took 9.322 s and the final file sync took 129.053 ms. The guard recorded 6,004 closed-endpoint observations and a peak temperature of 75.8 °C. Physical headphone output and Yamaha playback remain unmeasured for this edition. [File-clock qualification](results/mozart-output-clock.json)
 
 ### Waveform tests on the weakest blocks
 
