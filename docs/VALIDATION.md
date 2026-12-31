@@ -1,6 +1,6 @@
 # Validation
 
-The first Mozart Side A read matched the complete pre-write codec render. On the fourth playback of that write, a receiver frozen before PLAY recovered all 122 blocks and 19 controls with one spare row in the weakest block. Read03 remains a failed capture. The next software gate is sustained, paced five-layer reception and FP32 playback of the saved signal on the Cubie, followed separately by the physical wired test. [Edition 1832066059 measurements](MOZART-SIDE-A.md)
+The first Mozart Side A read matched the complete pre-write codec render. On the fourth playback of that write, a receiver frozen before PLAY recovered all 122 blocks and 19 controls with one spare row in the weakest block. Read03 remains a failed capture. Cubie and the workhorse played the saved read04 capture at tape speed through the modem and five-layer FP32 file player. Both recovered all 1,754 segments and wrote all 83,323,353 stereo frames with zero inserted silence. Cubie’s clocked file writer woke as much as 4.478 s late. Scheduling headroom and physical wired playback still need qualification. [Edition 1832066059 measurements](MOZART-SIDE-A.md)
 
 The 28–29 December 2026 TDK B-60 Side A read verified all 5,348,880 ordered bytes offline. The original receiver grade, correction-margin miss, rate denominators and repeat criteria are in the [full-side test report](TDK-FULL-SIDE.md).
 

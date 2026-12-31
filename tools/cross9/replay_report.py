@@ -106,6 +106,9 @@ def main():
                   peak_queue_segments=play['peak_queued_segments'],
                   max_clock_wakeup_late_s=play['max_clock_wakeup_late_s'],
                   wakeups_over_one_period=play['wakeups_over_one_period'],
+                  clock_period_ms=1000*play['period_frames']/RATE,
+                  all_wakeups_within_one_period=(play['wakeups_over_one_period'] == 0)
+                  if play['mode'] == 'clocked-software-sink' and play['first_play_s'] is not None else None,
                   decoder_inference_s=play['inference_total_s'],
                   longest_segment_inference_s=play['inference_max_s'],
                   decoded_segments=play['decoded_segments'], hold_events=play['hold_events'],

@@ -14,7 +14,7 @@ All subsequent work used the same saved stereo input. The original frozen receiv
 | Including spectrum retry | 19/19 | 43/122 | 4,762,288 |
 | Including targeted retries on the same ADC | 19/19 | **122/122** | **6,681,408** |
 
-The final receiver checked 20,896 of 21,360 coded rows directly. Outer repair brought all 18,156 ordered source rows back. Two blocks had exactly the minimum number of checked rows for repair. Repeating the read on other tapes and playing the full five-layer side in real time on the Cubie are the next tests. [Verification receipt and digests](results/mozart-side-a.json)
+The final receiver checked 20,896 of 21,360 coded rows directly. Outer repair brought all 18,156 ordered source rows back. Two blocks had exactly the minimum number of checked rows for repair. Independent writes on additional tapes remain a physical qualification step. [Verification receipt and digests](results/mozart-side-a.json)
 
 ## Repeat reads of the same recording
 
@@ -33,7 +33,36 @@ For read04, r1 was frozen before PLAY. Its first cold run checked **21,180 of 21
 
 A development receiver releases a group's 17 systematic source rows once their packet and source CRCs check. If a row is missing, it waits for that block's outer repair. A separate final check covers the ordered digest and protected ENDs. On the workhorse, advancing windows of the saved read04 signal released 1,026 groups directly and the other 42 at block processing. All bytes matched in 252.19 seconds of unpaced processing with ten workers.
 
-A short Cubie test exposed 21.667 seconds of the same saved signal on a 48 kHz clock. Five receive workers checked both STARTs and all 180 coded rows of the first repair block. The 56,304 released bytes matched the sealed prefix. The run took 40.606 seconds including the deliberate input cut. The maximum sampled lag behind input was 16.330 seconds. This measured demodulation. The full-side test must also clock the FP32 music decoder, measure startup and holds, and drain the wired output. [Bench figures and test boundaries](results/mozart-read04.json)
+A short Cubie test exposed 21.667 seconds of the same saved signal on a 48 kHz clock. Five receive workers checked both STARTs and all 180 coded rows of the first repair block. The 56,304 released bytes matched the sealed prefix. The run took 40.606 seconds including the deliberate input cut. The maximum sampled lag behind input was 16.330 seconds. This measured demodulation. The later joined file tests below include the FP32 decoder and its software output clock. [Bench figures and test boundaries](results/mozart-read04.json)
+
+### Joined modem and five-layer playback
+
+Both machines started from frame zero of the original read04 ADC. The receiver released samples at 48 kHz. The FP32 player used a 24-second startup reserve, queued up to 40 segments and wrote stereo PCM to a file on the playback clock. The capture begins about 84 seconds before the first protected START. First PCM and first play below are seconds after model setup.
+
+| Machine | Verified source bytes | Segments | First PCM (s) | First play (s) | Peak sampled input lag (s) | Holds / duration | Peak PCM16 error |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Workhorse | 6,681,408 | 1754 | 96.157 | 120.158 | 1.311 | 0 / 0.000 s | 2 |
+| Cubie A7Z | 6,681,408 | 1754 | 97.727 | 121.727 | 6.463 | 0 / 0.000 s | 2 |
+
+The first PCM was ready 8.590 s after the player observed START on the workhorse and 6.886 s on Cubie. The reference comparison spans 83,323,353 and 83,323,353 aligned frames respectively, with SNR of 80.40 and 80.40 dB. It verifies that every inserted hold is silent before removing it from the comparison. The file clock also recorded 131 and 2,061 writes more than one 10 ms period late. The longest late wakes were 0.086 s and 4.478 s. Hardware underruns require a wired test.
+
+Earlier Cubie runs stopped at the 45 s input-lag limit after 437,920 and 2,145,808 verified bytes. The released receiver shares FFT work across the chirp bank, runs a checked mixed-precision equalizer and lets group workers use the coordinator core when it is free. The guard observed both audio endpoints closed 5,959 times during the measured run. Peak temperature was 72.5 °C. The saved output was continuous. The Cubie file writer caught up after late wakeups, including one of 4.478 s. Sink scheduling remains a software issue for wired playback. [Combined measurements](results/mozart-file-replay.json)
+
+Separate unpaced workhorse runs on the full read02 and read04 captures both recovered 6,681,408 ordered bytes. The two FP32 output WAVs matched each other byte for byte and both were within two PCM16 counts of the original pre-write five-layer render across 83,323,353 stereo frames. The frozen cold receiver also repeated its complete independent verification of both physical captures.
+
+### Waveform tests on the weakest blocks
+
+Each trial started from the original stereo ADC at groups 833–839 on read02 or 133–139 on read04. Each seven-group block needed 119 source rows, or 43,792 bytes. Alongside the clean control we tested 10, 30 and 100 ms stereo dropouts, loss of either channel for one group, and smooth speed drift with signed peak deviations of 0.5% and 1%. The receiver saw the changed waveform. The comparison used the sealed source only after decoding.
+
+All 20 trials recovered **43,792 correct bytes, zero missing and zero wrong**. The earlier receiver recovered 31,280 bytes on each of the three read02 dropouts. Keeping decimation on the protected allocation’s sample grid let the spacing retry recover the other 12,512 bytes in each case. The additional trial that duplicated a surviving lane or interpolated the rate estimate yielded no further bytes.
+
+Median block-location CPU time fell from 4.56 to 1.95 seconds on read02 and from 4.57 to 1.74 seconds on read04. Median cumulative group decoding and outer repair took 11.07 seconds on read02 and 7.96 seconds on read04, compared with 12.62 and 5.16 seconds for the earlier receiver. These workhorse measurements cover ten cases per block. [Per-case bytes and processing times](results/mozart-weak-blocks.csv)
+
+### Player completion and interruption
+
+The file player follows every ordered row and compares its byte count and SHA-256 with the receiver’s terminal report. Completion also requires the two STARTs, 15 PRIMARY controls and two ENDs in order, and delivery of the requested programme frames. Twenty-four player scenarios exercised the real FP32 decoder and its CLI. A false receiver completion flag, a wrong reported digest or count and a missing or duplicate END all produced `PARTIAL` and exit 3. With a one-second idle timeout, a silent pipe and an unfinished JSON line produced timeout receipts and exited 1.22 and 1.12 seconds after sink startup, respectively.
+
+Cutting read04 before the first playable group gave an empty WAV and a null first-audio time. A later cut produced 522,720 frames in 11 segments. Both cuts returned receiver exit 2 and player exit 3. Missing-group and restart tests compared samples with uninterrupted output. After a missing group the player wrote silence for the two affected segments. Beyond the following 480-frame overlap, samples matched exactly in both tests. [Player procedure](../tools/cross9/PLAYER.md)
 
 ## Three different rate measurements
 
