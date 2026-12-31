@@ -71,7 +71,7 @@ def run(args):
     prog = Programme(args.edition)
     events, timings, sources = [], [], []
     sink = FileSink(args.out/'accepted.wav', args.reserve, args.slots, STRIDE, args.fast,
-                    args.timeout, args.sink_cpu, args.clock_lead_ms)
+                    args.timeout, args.sink_cpu, args.clock_lead_ms, args.clock_library, args.standby_cpu)
     origin = time.monotonic()
     final = None
     fence = args.resume_after_segment
@@ -152,6 +152,9 @@ def run(args):
                   source_sha256=prog.source_digest.hexdigest(), receiver_sha256=final.get('sha256'),
                   receiver_controls=final.get('controls'), observed_roles=roles,
                   mode='unpaced-render' if args.fast else 'clocked-software-sink',
+                  clock_driver='native-pwrite' if args.clock_library else 'userspace',
+                  writer_window_periods=output.get('writer_window_periods'), standby_cpu=args.standby_cpu,
+                  standby_delay_ms=output.get('standby_delay_ms'), standby_periods=output.get('standby_periods'),
                   input='paced archived releases' if args.replay_from is not None else 'checked row stream',
                   edition_complete=bool(protocol_complete), capacity_segments=args.slots,
                   peak_queued_segments=sink.ring.peak_slots, startup_reserve_s=args.reserve,
@@ -193,7 +196,9 @@ def main():
     p.add_argument('--threads', type=int, default=2)
     p.add_argument('--clock-lead-ms', type=int, choices=range(PERIOD_NS // 1_000_000 + 1), default=0,
                    help='wake this many milliseconds early and wait until the original period start')
+    p.add_argument('--standby-cpu', type=int, help='CPU for an optional standby native writer')
     p.add_argument('--sink-cpu', type=int, help='pin the independent file writer to this CPU')
+    p.add_argument('--clock-library', type=Path, help='use the native PCM writer from this shared library')
     p.add_argument('--slots', type=int, default=24)
     p.add_argument('--reserve', type=float, default=8., help='startup seconds after first decoded PCM')
     p.add_argument('--timeout', type=float, default=180.)
@@ -202,6 +207,12 @@ def main():
     p.add_argument('--fast', action='store_true', help='unpaced render for numerical comparisons')
     a = p.parse_args()
     a.blocks = a.blocks.resolve()
+    if a.standby_cpu is not None and (not a.clock_library or a.standby_cpu < 0 or a.standby_cpu == a.sink_cpu):
+        p.error('a standby CPU requires the native clock and must be distinct from the primary CPU')
+    if a.clock_library:
+        a.clock_library = a.clock_library.resolve()
+        if not a.clock_library.is_file() or a.fast:
+            p.error('a native clock requires a clock library file and paced playback')
     if not (1 <= a.threads <= 8 and 1 <= a.slots <= 48 and 0 <= a.reserve <= 45 and
             1 <= a.timeout <= 600 and -1 <= a.resume_after_segment < 1819 and
             not (a.fast and (a.replay_from is not None or a.clock_lead_ms))):

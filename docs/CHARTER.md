@@ -43,7 +43,7 @@ The user-selectable **Live Tape** mode, also labelled **0% additional buffering*
 means zero deliberate startup reserve. Output starts as soon as the first
 verified, decodable audio is ready. Required packet and FEC buffering, codec
 buffering and audio-device buffering remain, so this is not zero latency.
-Retain buffered playback as an option. The workhorse and Cubie have completed the full-side file replay with a 24 s startup reserve and zero inserted silence. Cubie decoded on both performance cores and delivered all 173,591 PCM periods within 10 ms. The slowest complete write reached the memory file 8.922 ms after its scheduled start. The next hardware gate is the separately authorized wired test. [Measured full-side file replays](MOZART-SIDE-A.md#progress-toward-playback-at-tape-speed)
+Retain buffered playback as an option. The workhorse and Cubie have completed the full-side file replay with a 24 s startup reserve and zero inserted silence. The native writer on Cubie completed all 173,591 writes within 10 ms in the full-side qualification. Its worst write finished 4.756 ms after the scheduled start, and receiver lag peaked at 20.712 s. The next hardware gate is the separately authorized wired test. [Measured full-side file replays](MOZART-SIDE-A.md#progress-toward-playback-at-tape-speed)
 
 Candidate presets are **Low latency** at about 2 seconds, **Balanced** at about
 5 seconds and **Protected** at about 24 seconds of deliberate startup reserve.

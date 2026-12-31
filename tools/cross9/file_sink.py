@@ -1,5 +1,6 @@
 """Bounded PCM transfer to an independently scheduled, file-only playback clock."""
 import ctypes
+from collections import deque
 import hashlib
 import io
 import multiprocessing as mp
@@ -11,6 +12,8 @@ import sys
 import threading
 import time
 import wave
+
+from native_clock import PeriodQueue
 
 RATE = 48000
 PERIOD = 480
@@ -100,7 +103,7 @@ def wait_for_period(deadline, lead_ns):
     return now
 
 
-def consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, lead_ns, result, digest):
+def consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, lead_ns, result, digest, writer=None):
     while not abort.is_set():
         ready, item = ring.take(.05)
         if ready:
@@ -111,18 +114,60 @@ def consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, lead_ns, 
         result['drained'] = time.monotonic()
         return
     index, pcm, gap = item
+    first = time.monotonic_ns() + round(reserve * 1e9)
     if not fast:
-        reserve_until.value = time.monotonic() + reserve
-        if abort.wait(reserve):
+        reserve_until.value = first / 1e9
+        ahead = writer.capacity * PERIOD_NS if writer else 0
+        if abort.wait(max(0., (first - time.monotonic_ns() - ahead) / 1e9)):
             return
     cpu_start = time.thread_time()
-    first = time.monotonic_ns()
-    result['first'] = first / 10**9
+    if writer is None:
+        first = time.monotonic_ns()
+        result['first'] = first / 10**9
     pos = submitted = 0
     hold_start = None
+    pending = deque()
+
+    def account(chunk, kind, start_frame, deadline, wake, accepted):
+        if not fast:
+            wake_late = wake - deadline
+            write_late = accepted - deadline
+            result['periods'] += 1
+            write_span = accepted - wake
+            result['late_wakeups'] += wake_late > PERIOD_NS
+            result['late_writes'] += write_late > PERIOD_NS
+            if write_late > PERIOD_NS and len(result['late_examples']) < 12:
+                result['late_examples'].append(dict(frame=start_frame, wake_ns=wake_late,
+                                                    write_ns=write_span,
+                                                    completion_late_ns=write_late))
+            result['max_wakeup_ns'] = max(result['max_wakeup_ns'], wake_late)
+            result['max_write_ns'] = max(result['max_write_ns'], write_span)
+            if write_late > result['max_write_late_ns']:
+                result['max_write_late_ns'] = write_late
+                result['worst_write_frame'] = start_frame
+        digest.update(chunk)
+        result[kind] += len(chunk) // FRAME_BYTES
+        heartbeat.value = accepted / 1e9
+
+    def collect():
+        wake, accepted = writer.take()
+        chunk, kind, start_frame, deadline, block = pending.popleft()
+        if start_frame == 0:
+            result['first'] = accepted / 1e9
+        account(chunk, kind, start_frame, deadline, wake, accepted)
+        if block is not None:
+            wav.blocks.put((*block, accepted / 1e9))
+
+    def drain():
+        while pending:
+            collect()
+
     while not abort.is_set():
+        deadline = first + submitted * 10**9 // RATE
         if pos == len(pcm):
-            ready, item = ring.take(.05 if fast else 0)
+            # A queued period must not force a premature hold decision.
+            timeout = max(0., (deadline-time.monotonic_ns()) / 1e9) if writer else 0
+            ready, item = ring.take(.05 if fast else timeout)
             if ready:
                 if hold_start is not None:
                     result['events'].append(dict(event='hold', after=index, output_frame=hold_start,
@@ -138,31 +183,21 @@ def consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, lead_ns, 
                 hold_start = submitted
                 result['hold_events'] += 1
         chunk = pcm[pos:pos+len(ZERO)] if pos < len(pcm) else ZERO
+        kind = 'holds' if hold_start is not None else 'gaps' if gap else 'played'
         if hold_start is None:
             pos += len(chunk)
-        if not fast:
-            deadline = first + submitted * 10**9 // RATE
-            wake = wait_for_period(deadline, lead_ns)
-        wav.writeframesraw(chunk)
-        accepted = time.monotonic_ns()
-        if not fast:
-            wake_late = wake - deadline
-            write_late = accepted - deadline
-            result['periods'] += 1
-            result['late_wakeups'] += wake_late > PERIOD_NS
-            result['late_writes'] += write_late > PERIOD_NS
-            if write_late > PERIOD_NS and len(result['late_examples']) < 12:
-                result['late_examples'].append(dict(frame=submitted, wake_ns=wake_late, write_ns=accepted-wake))
-            result['max_wakeup_ns'] = max(result['max_wakeup_ns'], wake_late)
-            result['max_write_ns'] = max(result['max_write_ns'], accepted-wake)
-            if write_late > result['max_write_late_ns']:
-                result['max_write_late_ns'] = write_late
-                result['worst_write_frame'] = submitted
-        digest.update(chunk)
-        frames = len(chunk) // FRAME_BYTES
-        result['holds' if hold_start is not None else 'gaps' if gap else 'played'] += frames
-        heartbeat.value = accepted / 10**9
-        submitted += frames
+        if writer:
+            if len(pending) == writer.capacity:
+                collect()
+            offset, block = wav.reserve_period(len(chunk), drain)
+            writer.put(deadline, offset, chunk)
+            pending.append((chunk, kind, submitted, deadline, block))
+        else:
+            wake = None if fast else wait_for_period(deadline, lead_ns)
+            wav.writeframesraw(chunk)
+            account(chunk, kind, submitted, deadline, wake, time.monotonic_ns())
+        submitted += len(chunk) // FRAME_BYTES
+    drain()
     if hold_start is not None:
         result['events'].append(dict(event='hold', after=index, output_frame=hold_start,
                                      frames=submitted-hold_start))
@@ -230,6 +265,24 @@ class ClockedFile:
         self.slot = (self.slot + 1) % self.slots
         self.used = 0
 
+    def reserve_period(self, size, drain):
+        # Publish a sealed block to the archiver only after its last queued
+        # write has a verified completion. Never split an individual period.
+        if not self.used and not self.available.acquire(blocking=False):
+            drain()
+            self.available.acquire()
+        if self.error:
+            raise self.error
+        start = self.slot * self.block_size
+        offset = start + self.used
+        self.used += size
+        block = None
+        if self.block_size - self.used < len(ZERO):
+            block = start, self.used
+            self.slot = (self.slot + 1) % self.slots
+            self.used = 0
+        return offset, block
+
     def writeframesraw(self, data):
         # A partial final period or a following hold can straddle a storage block.
         while data:
@@ -263,7 +316,7 @@ def exit_with_parent():
     os._exit(1)
 
 
-def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu, lead_ns, reply):
+def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu, lead_ns, reply, clock_library=None, standby_cpu=None):
     result = empty_result()
     digest = hashlib.sha256()
     error = None
@@ -274,11 +327,27 @@ def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu
                 wav.setparams((2, 2, RATE, 0, 'NONE', 'not compressed'))
                 staged = None if fast or not hasattr(os, 'memfd_create') else ClockedFile(wav, result)
                 result['clock_output'] = 'bounded-memory-file' if staged else 'direct-wav'
+                writer = None
                 try:
-                    if cpu is not None:
+                    if cpu is not None and not clock_library:
                         os.sched_setaffinity(0, {cpu})
-                    consume(staged or wav, ring, abort, heartbeat, reserve_until, reserve, fast, lead_ns, result, digest)
+                    if clock_library:
+                        if not staged:
+                            raise ValueError('native clock requires a Linux PCM memory file')
+                        writer = PeriodQueue(clock_library, staged.fd, lead_ns // 1_000_000, cpu, standby_cpu)
+                        result['writer_window_periods'] = writer.capacity
+                        result['standby_delay_ms'] = writer.standby_delay_ms
+                    consume(staged or wav, ring, abort, heartbeat, reserve_until, reserve, fast, lead_ns,
+                            result, digest, writer)
+                except Exception:
+                    if writer:
+                        # Discard the unsealed tail after a failed writer operation.
+                        staged.used = 0
+                    raise
                 finally:
+                    if writer:
+                        result['clock_thread_cpu_s'] = writer.close()
+                        result['standby_periods'] = writer.standby_periods
                     if staged:
                         staged.close()
                 frames = result['played'] + result['gaps'] + result['holds']
@@ -298,7 +367,7 @@ def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu
 
 
 class FileSink:
-    def __init__(self, path, reserve, slots, max_frames, fast, timeout, cpu=None, lead_ms=0):
+    def __init__(self, path, reserve, slots, max_frames, fast, timeout, cpu=None, lead_ms=0, clock_library=None, standby_cpu=None):
         ctx = mp.get_context('spawn')
         self.ring = SegmentRing(ctx, slots, max_frames)
         self.abort = ctx.Event()
@@ -310,7 +379,7 @@ class FileSink:
         self.reply, sender = ctx.Pipe(duplex=False)
         self.process = ctx.Process(target=write_output, daemon=True,
                                    args=(Path(path), self.ring, self.abort, self.heartbeat,
-                                         self.reserve_until, reserve, fast, cpu, lead_ms * 1000000, sender))
+                                         self.reserve_until, reserve, fast, cpu, lead_ms * 1000000, sender, clock_library, standby_cpu))
         self.process.start()
         sender.close()
 
