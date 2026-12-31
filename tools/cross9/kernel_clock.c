@@ -28,7 +28,7 @@ struct clock_queue {
     struct io_uring ring;
     int file, pair[2], wall_timer;
     unsigned outstanding;
-    uint64_t next, oldest;
+    uint64_t next, oldest, invalid_stamps_until;
     struct period slots[WINDOW];
 };
 
@@ -40,6 +40,13 @@ static int sample_offset(struct offset_range *range) {
         clock_gettime(CLOCK_MONOTONIC, &after)) return -errno;
     range->low = nanos(wall) - nanos(after);
     range->high = nanos(wall) - nanos(before);
+    return 0;
+}
+
+static int arm_step_detector(int fd) {
+    struct itimerspec alarm = {.it_value = {.tv_sec = INT64_C(4102444800)}};
+    if (timerfd_settime(fd, TFD_TIMER_ABSTIME | TFD_TIMER_CANCEL_ON_SET, &alarm, NULL))
+        return -errno;
     return 0;
 }
 
@@ -65,9 +72,8 @@ int cross9_clock_open(int file, struct clock_queue **out) {
     }
     /* Socket timestamps are realtime. Reject a discontinuous clock change even
      * if an operator steps the clock twice between submission and collection. */
-    struct itimerspec alarm = {.it_value = {.tv_sec = INT64_C(4102444800)}};
-    if (timerfd_settime(q->wall_timer, TFD_TIMER_ABSTIME | TFD_TIMER_CANCEL_ON_SET, &alarm, NULL)) {
-        rc = -errno;
+    rc = arm_step_detector(q->wall_timer);
+    if (rc < 0) {
         close(q->wall_timer);
         goto no_timer;
     }
@@ -179,16 +185,32 @@ int cross9_clock_take(struct clock_queue *q, uint64_t seq, int64_t *wake, int64_
     uint64_t expired;
     ssize_t size;
     do { size = read(q->wall_timer, &expired, sizeof(expired)); } while (size < 0 && errno == EINTR);
-    if (size >= 0 || errno != EAGAIN) return -ESTALE;
+    if (size >= 0 || errno == ECANCELED) {
+        /* Even two clock steps that cancel out can invalidate queued stamps. */
+        q->invalid_stamps_until = q->next;
+        if ((rc = arm_step_detector(q->wall_timer)) < 0) return rc;
+    } else if (errno != EAGAIN) {
+        return -errno;
+    }
     int64_t low = after.low > p->offset.low ? after.low : p->offset.low;
     int64_t high = after.high < p->offset.high ? after.high : p->offset.high;
-    if (low > high) return -ESTALE;
     /* The lower offset gives an upper bound on both monotonic event times. */
     *wake = p->stamps[0] - low;
     *accepted = p->stamps[1] - low;
-    if (*wake < p->deadline || *accepted < *wake) return -EPROTO;
+    if (seq >= q->invalid_stamps_until && low <= high &&
+        *wake >= p->deadline && *accepted >= *wake) {
+        q->oldest++;
+        return 0;
+    }
+    /* Every CQE, including the actual positional write, was checked above.
+     * Observation now gives a monotonic upper bound for both events, even
+     * when wall-clock stamps cannot certify this period. */
+    struct timespec observed;
+    if (clock_gettime(CLOCK_MONOTONIC, &observed)) return -errno;
+    *accepted = *wake = nanos(observed);
+    if (*accepted < p->deadline) return -EPROTO;
     q->oldest++;
-    return 0;
+    return 1;
 }
 
 void cross9_clock_close(struct clock_queue *q) {

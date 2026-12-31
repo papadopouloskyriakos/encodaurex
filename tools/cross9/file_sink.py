@@ -24,7 +24,7 @@ ZERO = bytes(PERIOD * FRAME_BYTES)
 
 def empty_result():
     return dict(played=0, gaps=0, holds=0, hold_events=0, first=None, drained=None,
-                periods=0, late_wakeups=0, late_writes=0, max_wakeup_ns=0,
+                periods=0, monotonic_observation_periods=0, late_wakeups=0, late_writes=0, max_wakeup_ns=0,
                 max_write_late_ns=0, max_write_ns=0, worst_write_frame=None, late_examples=[],
                 sync_s=None, clock_thread_cpu_s=0., finalized=False, clock_output=None, archive_blocks=0,
                 archive_bytes=0, max_archive_write_s=0., max_archive_lag_s=0.,
@@ -128,17 +128,21 @@ def consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, lead_ns, 
     hold_start = None
     pending = deque()
 
-    def account(chunk, kind, start_frame, deadline, wake, accepted):
+    def account(chunk, kind, start_frame, deadline, wake, accepted, observed=False):
         if not fast:
             wake_late = wake - deadline
             write_late = accepted - deadline
             result['periods'] += 1
+            result['monotonic_observation_periods'] += observed
+            write_span = write_late if observed else accepted - wake
             result['late_wakeups'] += wake_late > PERIOD_NS
             result['late_writes'] += write_late > PERIOD_NS
             if write_late > PERIOD_NS and len(result['late_examples']) < 12:
-                result['late_examples'].append(dict(frame=start_frame, wake_ns=wake_late, write_ns=accepted-wake))
+                result['late_examples'].append(dict(frame=start_frame, wake_ns=wake_late,
+                                                    write_ns=None if observed else write_span,
+                                                    completion_late_ns=write_late))
             result['max_wakeup_ns'] = max(result['max_wakeup_ns'], wake_late)
-            result['max_write_ns'] = max(result['max_write_ns'], accepted-wake)
+            result['max_write_ns'] = max(result['max_write_ns'], write_span)
             if write_late > result['max_write_late_ns']:
                 result['max_write_late_ns'] = write_late
                 result['worst_write_frame'] = start_frame
@@ -151,7 +155,7 @@ def consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, lead_ns, 
         chunk, kind, start_frame, deadline, block = pending.popleft()
         if start_frame == 0:
             result['first'] = accepted / 1e9
-        account(chunk, kind, start_frame, deadline, wake, accepted)
+        account(chunk, kind, start_frame, deadline, wake, accepted, kernel.used_observation)
         if block is not None:
             wav.blocks.put((*block, accepted / 1e9))
 

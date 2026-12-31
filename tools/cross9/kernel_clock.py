@@ -22,6 +22,7 @@ class PeriodQueue:
         self.handle = handle()
         self.capacity = checked(self.lib.cross9_clock_open(fd, c.byref(self.handle)))
         self.queued = self.collected = 0
+        self.used_observation = False
 
     def put(self, deadline, offset, pcm):
         checked(self.lib.cross9_clock_put(self.handle, self.queued, deadline, offset, pcm, len(pcm)))
@@ -30,7 +31,8 @@ class PeriodQueue:
     def take(self):
         wake = c.c_int64()
         accepted = c.c_int64()
-        checked(self.lib.cross9_clock_take(self.handle, self.collected, c.byref(wake), c.byref(accepted)))
+        mode = checked(self.lib.cross9_clock_take(self.handle, self.collected, c.byref(wake), c.byref(accepted)))
+        self.used_observation = mode == 1
         self.collected += 1
         return wake.value, accepted.value
 

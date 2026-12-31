@@ -154,6 +154,7 @@ def run(args):
                   mode='unpaced-render' if args.fast else 'clocked-software-sink',
                   clock_driver='io_uring' if args.clock_library else 'userspace',
                   kernel_window_periods=output.get('kernel_window_periods'),
+                  monotonic_observation_periods=output['monotonic_observation_periods'],
                   input='paced archived releases' if args.replay_from is not None else 'checked row stream',
                   edition_complete=bool(protocol_complete), capacity_segments=args.slots,
                   peak_queued_segments=sink.ring.peak_slots, startup_reserve_s=args.reserve,

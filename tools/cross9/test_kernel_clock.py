@@ -3,6 +3,9 @@ import hashlib
 import io
 import os
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -45,6 +48,17 @@ class KernelClockTests(unittest.TestCase):
                 self.assertEqual(os.pread(output.fileno(), 4, 0), b'tail')
             finally:
                 clock.close()
+
+    @unittest.skipUnless(shutil.which('cc'), 'clock-step injection requires a C compiler')
+    def test_invalid_wall_stamps_use_verified_monotonic_completion(self):
+        here = Path(__file__).resolve().parent
+        with tempfile.TemporaryDirectory() as tmp:
+            shim = str(Path(tmp) / 'shift.so')
+            subprocess.run(['cc', '-fPIC', '-shared', str(here/'test_clock_step.c'), '-ldl',
+                            '-o', shim], check=True)
+            env = dict(os.environ, LD_PRELOAD=shim, ENCODAUREX_TEST_CLOCK_LIBRARY=str(Path(LIBRARY).resolve()))
+            subprocess.run([sys.executable, '-c', 'from test_kernel_clock import check_step; check_step()'],
+                           cwd=here, env=env, check=True, timeout=8)
 
     def test_failed_write_and_close_with_outstanding_work(self):
         with open(os.devnull, 'rb') as readonly:
@@ -114,3 +128,46 @@ class KernelClockTests(unittest.TestCase):
                 self.assertEqual(wav.getnframes(), len(pcm) // 4)
                 self.assertEqual(wav.readframes(wav.getnframes()), pcm)
             self.assertEqual(result['digest'], hashlib.sha256(pcm).hexdigest())
+
+
+def check_step():
+    # All four kernel operations really execute for each period.
+    result = empty_result()
+    archive = io.BytesIO()
+    ring = mock.Mock()
+    pcm = bytes(range(256)) * 30
+    ring.take.side_effect = [(True, (0, pcm, False)), (True, None)]
+    storage = ClockedFile(mock.Mock(writeframesraw=archive.write), result)
+    clock = PeriodQueue(LIBRARY, storage.fd)
+    take = clock.take
+    def shifted_take():
+        if clock.collected == 0:
+            time.sleep(.12)
+        with mock.patch.dict(os.environ, CROSS9_TEST_SHIFT='1'):
+            return take()
+    try:
+        with mock.patch.object(clock, 'take', shifted_take):
+            consume(storage, ring, threading.Event(), mock.Mock(), mock.Mock(), .03, False, 0,
+                    result, hashlib.sha256(), clock)
+        assert result['monotonic_observation_periods'] == result['periods'] == 4
+        assert result['late_writes'] == 4 and result['max_write_late_ns'] > PERIOD_NS
+        assert result['max_write_ns'] == result['max_write_late_ns']
+        # Two steps can restore the old offset. Invalidate every previously
+        # queued marker despite the before and after calibrations agreeing.
+        timer = next(f.name for f in Path('/proc/self/fd').iterdir()
+                     if f.exists() and os.readlink(f) == 'anon_inode:[timerfd]')
+        deadline = time.monotonic_ns() + 3 * PERIOD_NS
+        for i in range(2):
+            clock.put(deadline + i * PERIOD_NS, len(pcm) + 4*i, b'1234')
+        with mock.patch.dict(os.environ, CROSS9_TEST_CANCELED_FD=timer):
+            clock.take()
+        assert clock.used_observation
+        clock.take()
+        assert clock.used_observation
+        clock.put(time.monotonic_ns() + 2 * PERIOD_NS, len(pcm)+8, b'5678')
+        clock.take()
+        assert not clock.used_observation
+    finally:
+        clock.close()
+        storage.close()
+    assert archive.getvalue() == pcm
