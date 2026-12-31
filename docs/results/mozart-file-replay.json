@@ -1,0 +1,468 @@
+{
+  "edition": 1832066059,
+  "scope": "Software file sinks fed by a fresh demodulation of saved stereo ADC samples",
+  "runtime_revision": "db6806359a6c9885502f3a0426410c84d0b1f775",
+  "first_audio_clock": "Seconds after player model setup; archived read04 begins about 84.35 seconds before the first START",
+  "reference": "Original pre-write five-layer codec render, 48000 Hz stereo PCM16",
+  "comparison_limit_pcm16_counts": 4,
+  "timing": "The 48 kHz software sink records inserted silence and late 10 ms write periods. Actual headphone underruns require a hardware run.",
+  "player_tests": {
+    "scenarios_passed": 24,
+    "cases": [
+      {
+        "case": "verified",
+        "exit": 0
+      },
+      {
+        "case": "archived-input",
+        "exit": 0
+      },
+      {
+        "case": "receiver-partial",
+        "exit": 3
+      },
+      {
+        "case": "wrong-count",
+        "exit": 3
+      },
+      {
+        "case": "wrong-digest",
+        "exit": 3
+      },
+      {
+        "case": "legacy",
+        "exit": 3
+      },
+      {
+        "case": "missing-end",
+        "exit": 3
+      },
+      {
+        "case": "repeated-end",
+        "exit": 3
+      },
+      {
+        "case": "wrong-role",
+        "exit": 3
+      },
+      {
+        "case": "extra-start",
+        "exit": 3
+      },
+      {
+        "case": "duplicate-terminal",
+        "exit": 3
+      },
+      {
+        "case": "empty-eof",
+        "exit": 3
+      },
+      {
+        "case": "start-eof",
+        "exit": 3
+      },
+      {
+        "case": "before-audio",
+        "exit": 3
+      },
+      {
+        "case": "prefix",
+        "exit": 3
+      },
+      {
+        "case": "after-audio",
+        "exit": 3
+      },
+      {
+        "case": "restart",
+        "exit": 3
+      },
+      {
+        "case": "lost-group",
+        "exit": 3
+      },
+      {
+        "case": "silent-pipe",
+        "exit": 3,
+        "elapsed_s": 1.2174050358589739
+      },
+      {
+        "case": "partial-line",
+        "exit": 3,
+        "elapsed_s": 1.1166464199777693
+      },
+      {
+        "case": "delayed-ends",
+        "exit": 0
+      },
+      {
+        "case": "blocked-submit",
+        "exit": 3
+      },
+      {
+        "case": "blocked-drain",
+        "exit": 3
+      },
+      {
+        "case": "healthy-reserve",
+        "exit": 0
+      }
+    ],
+    "gap_silence_frames": 95040,
+    "initial_overlap_excluded_frames": 480,
+    "cuts": {
+      "before_audio": {
+        "source_bytes": 0,
+        "decoded_segments": 0,
+        "first_pcm_ready_s": null,
+        "receiver_exit": 2,
+        "player_exit": 3
+      },
+      "after_audio": {
+        "source_bytes": 56304,
+        "decoded_segments": 11,
+        "first_pcm_ready_s": 3.094930173829198,
+        "receiver_exit": 2,
+        "player_exit": 3
+      }
+    }
+  },
+  "waveform_case_data": "mozart-weak-blocks.csv",
+  "paced_read04": {
+    "original_cubie": {
+      "paced_input": true,
+      "source_complete": false,
+      "full_pcm_within_four_counts": false,
+      "continuous_at_tape_speed": false,
+      "receiver_exit": 2,
+      "player_exit": 3,
+      "reason": "receiver fell 47.34 s behind input",
+      "source_bytes": 437920,
+      "source_sha256": "0104441d3c9816e9cdf7dece1c13a1fc0a76f79f1265ed20ad85c65837b98f9d",
+      "controls": 3,
+      "receiver_wall_s": 251.044585,
+      "receiver_worker_cpu_s": 370.428,
+      "first_source_receiver_s": 110.679417,
+      "max_sampled_input_lag_s": 47.337,
+      "first_source_player_s": 114.4083367090002,
+      "decoder_setup_s": 0.3108619960003125,
+      "first_pcm_ready_s": 117.26538077100031,
+      "first_play_s": 125.26600012900008,
+      "first_pcm_after_observed_start_s": 17.79654882700015,
+      "startup_reserve_s": 8.0,
+      "drained_s": 255.416101883,
+      "peak_queue_segments": 10,
+      "max_clock_wakeup_late_s": 1.3179361910001717,
+      "wakeups_over_one_period": 271,
+      "clock_period_ms": 10.0,
+      "all_wakeups_within_one_period": false,
+      "decoder_inference_s": 51.33846607099895,
+      "longest_segment_inference_s": 0.5892795770000703,
+      "decoded_segments": 112,
+      "hold_events": 14,
+      "longest_hold_s": 6.9,
+      "missing_source_frames": 0,
+      "pcm": {
+        "output_frames": 6247200,
+        "aligned_frames": 5322240,
+        "reference_frames": 83323353,
+        "omitted_by_restart_frames": 0,
+        "samples_outside_four_counts": 0,
+        "within_four_counts": true,
+        "unplayed_reference_frames": 78001113,
+        "hold_frames": 924960,
+        "differing_channel_samples": 268794,
+        "peak_pcm16_counts": 1,
+        "exact_pcm": false,
+        "snr_db": 76.71846000839481
+      },
+      "guard": {
+        "peak_c": 61.69,
+        "wall_s": 256.2369100770002,
+        "endpoints_closed_observations": 834,
+        "max_observation_gap_s": 0.36562201100014136,
+        "reason": null
+      }
+    },
+    "cubie_shared_fft": {
+      "paced_input": true,
+      "source_complete": false,
+      "full_pcm_within_four_counts": false,
+      "continuous_at_tape_speed": false,
+      "receiver_exit": 2,
+      "player_exit": 3,
+      "reason": "receiver fell 45.95 s behind input",
+      "source_bytes": 2145808,
+      "source_sha256": "e71573d01369848196ace9b068d754dca1f2f926280e6b21803377ecaccaf187",
+      "controls": 6,
+      "receiver_wall_s": 703.06703,
+      "receiver_worker_cpu_s": 2781.201,
+      "first_source_receiver_s": 97.554485,
+      "max_sampled_input_lag_s": 45.947,
+      "first_source_player_s": 98.70493122399967,
+      "decoder_setup_s": 0.3121393460000945,
+      "first_pcm_ready_s": 100.87127917099997,
+      "first_play_s": 124.87159711099957,
+      "first_pcm_after_observed_start_s": 10.035605207000117,
+      "startup_reserve_s": 24.0,
+      "drained_s": 708.8117138069997,
+      "peak_queue_segments": 24,
+      "max_clock_wakeup_late_s": 1.4162911299999905,
+      "wakeups_over_one_period": 344,
+      "clock_period_ms": 10.0,
+      "all_wakeups_within_one_period": false,
+      "decoder_inference_s": 403.6054778019966,
+      "longest_segment_inference_s": 1.1030322899996463,
+      "decoded_segments": 565,
+      "hold_events": 12,
+      "longest_hold_s": 5.85,
+      "missing_source_frames": 0,
+      "pcm": {
+        "output_frames": 28029120,
+        "aligned_frames": 26848800,
+        "reference_frames": 83323353,
+        "omitted_by_restart_frames": 0,
+        "samples_outside_four_counts": 0,
+        "within_four_counts": true,
+        "unplayed_reference_frames": 56474553,
+        "hold_frames": 1180320,
+        "differing_channel_samples": 1297108,
+        "peak_pcm16_counts": 2,
+        "exact_pcm": false,
+        "snr_db": 77.48861498089545
+      },
+      "guard": {
+        "peak_c": 74.93,
+        "wall_s": 709.680401088,
+        "endpoints_closed_observations": 2314,
+        "max_observation_gap_s": 0.44924674199955916,
+        "reason": null
+      }
+    },
+    "workhorse": {
+      "paced_input": true,
+      "source_complete": true,
+      "full_pcm_within_four_counts": true,
+      "continuous_at_tape_speed": true,
+      "receiver_exit": 0,
+      "player_exit": 0,
+      "reason": "both protected ends",
+      "source_bytes": 6681408,
+      "source_sha256": "6fd0a1a5b5f483f16e595dd26af555ed144ae2f1a85b757af80505b610007a54",
+      "controls": 19,
+      "receiver_wall_s": 1813.12087,
+      "receiver_worker_cpu_s": 347.336,
+      "first_source_receiver_s": 92.53856,
+      "max_sampled_input_lag_s": 1.311,
+      "first_source_player_s": 92.69482939410955,
+      "decoder_setup_s": 0.32866299408487976,
+      "first_pcm_ready_s": 96.15744869597256,
+      "first_play_s": 120.15810601809062,
+      "first_pcm_after_observed_start_s": 8.589987386018038,
+      "startup_reserve_s": 24.0,
+      "drained_s": 1856.061347930925,
+      "peak_queue_segments": 40,
+      "max_clock_wakeup_late_s": 0.08621073979884386,
+      "wakeups_over_one_period": 131,
+      "clock_period_ms": 10.0,
+      "all_wakeups_within_one_period": false,
+      "decoder_inference_s": 196.58395277126692,
+      "longest_segment_inference_s": 1.4881549831479788,
+      "decoded_segments": 1754,
+      "hold_events": 0,
+      "longest_hold_s": 0.0,
+      "missing_source_frames": 0,
+      "pcm": {
+        "output_frames": 83323353,
+        "aligned_frames": 83323353,
+        "reference_frames": 83323353,
+        "omitted_by_restart_frames": 0,
+        "samples_outside_four_counts": 0,
+        "within_four_counts": true,
+        "unplayed_reference_frames": 0,
+        "hold_frames": 0,
+        "differing_channel_samples": 5289442,
+        "peak_pcm16_counts": 2,
+        "exact_pcm": false,
+        "snr_db": 80.39605335834791
+      }
+    },
+    "cubie": {
+      "paced_input": true,
+      "source_complete": true,
+      "full_pcm_within_four_counts": true,
+      "continuous_at_tape_speed": true,
+      "receiver_exit": 0,
+      "player_exit": 0,
+      "reason": "both protected ends",
+      "source_bytes": 6681408,
+      "source_sha256": "6fd0a1a5b5f483f16e595dd26af555ed144ae2f1a85b757af80505b610007a54",
+      "controls": 19,
+      "receiver_wall_s": 1820.84477,
+      "receiver_worker_cpu_s": 2920.165,
+      "first_source_receiver_s": 95.836299,
+      "max_sampled_input_lag_s": 6.463,
+      "first_source_player_s": 96.9789780609999,
+      "decoder_setup_s": 0.3226894319996063,
+      "first_pcm_ready_s": 97.7267386350004,
+      "first_play_s": 121.72709803700036,
+      "first_pcm_after_observed_start_s": 6.886299925000458,
+      "startup_reserve_s": 24.0,
+      "drained_s": 1857.630388355,
+      "peak_queue_segments": 40,
+      "max_clock_wakeup_late_s": 4.478139918999659,
+      "wakeups_over_one_period": 2061,
+      "clock_period_ms": 10.0,
+      "all_wakeups_within_one_period": false,
+      "decoder_inference_s": 1326.6038738860043,
+      "longest_segment_inference_s": 1.2213020389999656,
+      "decoded_segments": 1754,
+      "hold_events": 0,
+      "longest_hold_s": 0.0,
+      "missing_source_frames": 0,
+      "pcm": {
+        "output_frames": 83323353,
+        "aligned_frames": 83323353,
+        "reference_frames": 83323353,
+        "omitted_by_restart_frames": 0,
+        "samples_outside_four_counts": 0,
+        "within_four_counts": true,
+        "unplayed_reference_frames": 0,
+        "hold_frames": 0,
+        "differing_channel_samples": 5288188,
+        "peak_pcm16_counts": 2,
+        "exact_pcm": false,
+        "snr_db": 80.39712987834407
+      },
+      "guard": {
+        "peak_c": 72.452,
+        "wall_s": 1858.6451416959999,
+        "endpoints_closed_observations": 5959,
+        "max_observation_gap_s": 0.41351630899953307,
+        "reason": null
+      }
+    }
+  },
+  "unpaced": {
+    "02": {
+      "paced_input": false,
+      "source_complete": true,
+      "full_pcm_within_four_counts": true,
+      "continuous_at_tape_speed": null,
+      "receiver_exit": 0,
+      "player_exit": 0,
+      "reason": "both protected ends",
+      "source_bytes": 6681408,
+      "source_sha256": "6fd0a1a5b5f483f16e595dd26af555ed144ae2f1a85b757af80505b610007a54",
+      "controls": 19,
+      "receiver_wall_s": 204.690068,
+      "receiver_worker_cpu_s": 894.812,
+      "first_source_receiver_s": 2.04594,
+      "max_sampled_input_lag_s": null,
+      "first_source_player_s": 2.274893342051655,
+      "decoder_setup_s": 0.3280789330601692,
+      "first_pcm_ready_s": 2.5080091629642993,
+      "first_play_s": 2.5081733600236475,
+      "first_pcm_after_observed_start_s": 1.1317536029964685,
+      "startup_reserve_s": 24.0,
+      "drained_s": 278.7603544900194,
+      "peak_queue_segments": 2,
+      "max_clock_wakeup_late_s": 0,
+      "wakeups_over_one_period": 0,
+      "clock_period_ms": 10.0,
+      "all_wakeups_within_one_period": null,
+      "decoder_inference_s": 271.00939518003725,
+      "longest_segment_inference_s": 1.1946253329515457,
+      "decoded_segments": 1754,
+      "hold_events": 0,
+      "longest_hold_s": 0.0,
+      "missing_source_frames": 0,
+      "pcm": {
+        "output_frames": 83323353,
+        "aligned_frames": 83323353,
+        "reference_frames": 83323353,
+        "omitted_by_restart_frames": 0,
+        "samples_outside_four_counts": 0,
+        "within_four_counts": true,
+        "unplayed_reference_frames": 0,
+        "hold_frames": 0,
+        "differing_channel_samples": 5289442,
+        "peak_pcm16_counts": 2,
+        "exact_pcm": false,
+        "snr_db": 80.39605335834791
+      }
+    },
+    "04": {
+      "paced_input": false,
+      "source_complete": true,
+      "full_pcm_within_four_counts": true,
+      "continuous_at_tape_speed": null,
+      "receiver_exit": 0,
+      "player_exit": 0,
+      "reason": "both protected ends",
+      "source_bytes": 6681408,
+      "source_sha256": "6fd0a1a5b5f483f16e595dd26af555ed144ae2f1a85b757af80505b610007a54",
+      "controls": 19,
+      "receiver_wall_s": 232.387527,
+      "receiver_worker_cpu_s": 790.824,
+      "first_source_receiver_s": 2.348834,
+      "max_sampled_input_lag_s": null,
+      "first_source_player_s": 2.500951903872192,
+      "decoder_setup_s": 0.32813610206358135,
+      "first_pcm_ready_s": 2.7216824588831514,
+      "first_play_s": 2.721797037869692,
+      "first_pcm_after_observed_start_s": 1.2829929320141673,
+      "startup_reserve_s": 24.0,
+      "drained_s": 281.8268245398067,
+      "peak_queue_segments": 2,
+      "max_clock_wakeup_late_s": 0,
+      "wakeups_over_one_period": 0,
+      "clock_period_ms": 10.0,
+      "all_wakeups_within_one_period": null,
+      "decoder_inference_s": 273.6221055742353,
+      "longest_segment_inference_s": 1.0646695711184293,
+      "decoded_segments": 1754,
+      "hold_events": 0,
+      "longest_hold_s": 0.0,
+      "missing_source_frames": 0,
+      "pcm": {
+        "output_frames": 83323353,
+        "aligned_frames": 83323353,
+        "reference_frames": 83323353,
+        "omitted_by_restart_frames": 0,
+        "samples_outside_four_counts": 0,
+        "within_four_counts": true,
+        "unplayed_reference_frames": 0,
+        "hold_frames": 0,
+        "differing_channel_samples": 5289442,
+        "peak_pcm16_counts": 2,
+        "exact_pcm": false,
+        "snr_db": 80.39605335834791
+      }
+    }
+  },
+  "cold": {
+    "02": {
+      "passed": true,
+      "distinct_exact_bytes": 6681408,
+      "missing_bytes": 0,
+      "wrong_bytes_present": 0,
+      "exact_controls": 19,
+      "complete_blocks": 122,
+      "checked_coded": 20920,
+      "direct_source": 17782,
+      "outer_repaired": 374
+    },
+    "04": {
+      "passed": true,
+      "distinct_exact_bytes": 6681408,
+      "missing_bytes": 0,
+      "wrong_bytes_present": 0,
+      "exact_controls": 19,
+      "complete_blocks": 122,
+      "checked_coded": 21180,
+      "direct_source": 18003,
+      "outer_repaired": 153
+    }
+  }
+}
