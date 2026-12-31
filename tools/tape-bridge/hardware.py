@@ -13,6 +13,7 @@ from pathlib import Path
 
 GUARD = Path("/run/encodaurex-bench-guard")
 CARD = Path("/proc/asound/V3")
+STREAM_FRAMES = 960
 BASELINE = "4b219d2969cd975734eff24072291a78cabf4652da7a45e22af867c8abc22b12"
 LISTENING = "fb3a7b95fbd4ccc19692627ce791914990fca82fc15f4b2ed163e44a2e697918"
 CONTROLS = (
@@ -124,7 +125,7 @@ class Board:
         "48000",
         "-f",
         "S32_LE",
-        "--period-size=2048",
+        f"--period-size={STREAM_FRAMES}",
         "--buffer-size=16384",
         "-t",
         "raw",

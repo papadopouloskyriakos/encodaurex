@@ -17,11 +17,11 @@ from time import monotonic
 
 from aiohttp import web
 
-from hardware import GUARD, Board, Busy, GuardLock
+from hardware import GUARD, STREAM_FRAMES, Board, Busy, GuardLock
 
 RATE = 48000
 CHANNELS = 2
-FRAMES = 4800
+LEVEL_FRAMES = 4800
 KEYS = {"play": "FE0100FF", "stop": "FE01C03F", "rewind": "FE01807F", "fast-forward": "FE0140BF"}
 LOG = logging.getLogger("tape-bridge")
 
@@ -104,7 +104,8 @@ class Bridge:
             "channels": CHANNELS,
         }
         self.events = Subscribers(64)
-        self.audio = Subscribers(8)
+        # Each HTTP listener can fall up to 800 ms behind capture.
+        self.audio = Subscribers(RATE * 800 // 1000 // STREAM_FRAMES)
         self.stopping = asyncio.Event()
         self.press_task = None
         self.task = None
@@ -174,8 +175,11 @@ class Bridge:
             check = None
             try:
                 next_check = 0
+                level_window = bytearray()
                 while self.lock.owned and not self.stopping.is_set():
-                    raw = await asyncio.wait_for(p.stdout.readexactly(FRAMES * CHANNELS * 4), 2)
+                    raw = await asyncio.wait_for(
+                        p.stdout.readexactly(STREAM_FRAMES * CHANNELS * 4), 2
+                    )
                     if check is not None and check.done():
                         await check
                         check = None
@@ -187,8 +191,12 @@ class Bridge:
                     if self.stopping.is_set() or not self.lock.owned:
                         break
                     pcm = pcm16(raw)
-                    level, present = self.detector.observe(pcm)
-                    self.publish(busy=False, audio_present=present, level_dbfs=level)
+                    # Send each 20 ms packet promptly and keep the 100 ms RMS window.
+                    level_window.extend(pcm)
+                    if len(level_window) == LEVEL_FRAMES * CHANNELS * 2:
+                        level, present = self.detector.observe(level_window)
+                        self.publish(busy=False, audio_present=present, level_dbfs=level)
+                        level_window.clear()
                     self.audio.send(pcm)
                     self.last_fault = None
             finally:
