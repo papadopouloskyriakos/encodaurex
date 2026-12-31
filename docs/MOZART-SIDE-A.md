@@ -63,6 +63,14 @@ Both tests started from frame zero of read04 with a 24 s reserve and a 3 ms wake
 
 Cubie first produced PCM 6.911 s after observing START. The clock thread used 542.5 CPU seconds over 1,735.9 seconds of programme. Peak sampled input lag was 11.841 s. The slowest eMMC archive write took 9.322 s and the final file sync took 129.053 ms. The guard recorded 6,004 closed-endpoint observations and a peak temperature of 75.8 °C. Physical headphone output and Yamaha playback remain unmeasured for this edition. [File-clock qualification](results/mozart-output-clock.json)
 
+A repeat through the installed operator command met all 177,790 write deadlines, including periods that contained silence. Its slowest write finished in 7.400 ms. The single-thread decoder first ran out of ready PCM after segment 1,320 and inserted 286 holds totalling 41.99 seconds. The operator command returned 4. Removing the logged silence left all 83,323,353 programme frames byte-identical to the previous Cubie run. Aggregate decoder time rose from 1,443.10 to 1,617.48 seconds between the two runs.
+
+Two ONNX inference threads on CPUs 6 and 7 eliminated the holds. With a 3 ms clock lead, one period still reached the file 16.475 ms after its scheduled start. Of that delay, 16.284 ms had elapsed before the clock woke up.
+
+The Cubie operator profile now keeps the ordinary-priority writer runnable on CPU 5 between consecutive 10 ms periods. It waits for each scheduled period start before writing its samples. On the full side all 173,591 complete writes met the limit. The slowest finished 8.922 ms after the scheduled start. The decoder delivered 1,754 segments with zero holds or missing frames. Peak sample error against the pre-write reference was 2 PCM16 counts. The clock used 1,725.9 CPU seconds over 1,735.9 s of programme. Peak board temperature was 77.3 °C. The receiver reached 44.819 s of sampled input lag against its 45 s cutoff. [Full-side measurements](results/mozart-output-clock.json)
+
+The development host repeated read04 with two inference threads and the same full-period clock lead. All 83,323,353 frames matched its earlier PCM with zero holds. It missed 419 of the 173,591 completed-write deadlines, with a worst time of 425.264 ms.
+
 ### Waveform tests on the weakest blocks
 
 Each trial started from the original stereo ADC at groups 833–839 on read02 or 133–139 on read04. Each seven-group block needed 119 source rows, or 43,792 bytes. Alongside the clean control we tested 10, 30 and 100 ms stereo dropouts, loss of either channel for one group, and smooth speed drift with signed peak deviations of 0.5% and 1%. The receiver saw the changed waveform. The comparison used the sealed source only after decoding.
