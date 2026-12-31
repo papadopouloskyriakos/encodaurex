@@ -2,8 +2,11 @@
 import hashlib
 import io
 import os
+import select
 from pathlib import Path
 import signal
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -45,6 +48,34 @@ class FileClockTests(unittest.TestCase):
             self.assertEqual(result['digest'], hashlib.sha256(pcm).hexdigest())
             with wave.open(str(path)) as wav:
                 self.assertEqual(wav.readframes(wav.getnframes()), pcm)
+
+    @unittest.skipUnless(hasattr(os, 'pidfd_open'), 'requires Linux pidfds')
+    def test_writer_exits_if_standalone_player_disappears(self):
+        script = ("import sys, time\n"
+                  "from file_sink import FileSink, PERIOD\n"
+                  "sink = FileSink(sys.argv[1], 0, 1, PERIOD, False, 3)\n"
+                  "print(sink.process.pid, flush=True)\n"
+                  "time.sleep(30)\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'interrupted.wav'
+            with subprocess.Popen([sys.executable, '-c', script, str(path)], cwd=Path(__file__).parent,
+                                  stdout=subprocess.PIPE, text=True) as parent:
+                pid = int(parent.stdout.readline())
+                fd = os.pidfd_open(pid)
+                try:
+                    deadline = time.monotonic() + 5
+                    while not path.exists():
+                        self.assertLess(time.monotonic(), deadline)
+                        time.sleep(.01)
+                    parent.kill()
+                    parent.wait(timeout=2)
+                    self.assertTrue(select.select([fd], [], [], 2)[0], 'orphaned file clock')
+                finally:
+                    if not select.select([fd], [], [], 0)[0]:
+                        signal.pidfd_send_signal(fd, signal.SIGKILL)
+                    os.close(fd)
+                    if parent.poll() is None:
+                        parent.kill()
 
     def test_write_deadline_is_independent_of_wakeup(self):
         receipt = dict(mode='clocked-software-sink', first_play_s=1., received_music_frames=PERIOD+1,
