@@ -55,7 +55,7 @@ def main():
     if not args.wav.is_file() or not args.model.is_dir():
         p.error('expected an archived WAV and a prepared model directory')
     if not args.clock_library.is_file():
-        p.error('the Cubie profile requires the built Cross9 kernel clock library')
+        p.error('the Cubie profile requires the built Cross9 native clock library')
     if not set(range(8)).issubset(os.sched_getaffinity(0)):
         p.error('the file replay profile requires all eight CPUs')
     if args.start_frame < 0 or (args.stop_frame is not None and args.stop_frame <= args.start_frame):
@@ -72,7 +72,7 @@ def main():
         rx += ['--stop-frame', str(args.stop_frame)]
     music = ['taskset', '-c', '6,7', sys.executable, str(base/'play.py'), *common, '--blocks', str(groups),
              '--out', str(args.out/'pcm'), '--model', str(args.model), '--threads', '2',
-             '--sink-cpu', '5', '--clock-library', str(args.clock_library), '--slots', '40', '--reserve', '24']
+             '--sink-cpu', '5', '--clock-lead-ms', '5', '--clock-library', str(args.clock_library), '--slots', '40', '--reserve', '24']
     env = dict(os.environ, OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1', MKL_NUM_THREADS='1')
     children = []
     samples = peak = skin = 0

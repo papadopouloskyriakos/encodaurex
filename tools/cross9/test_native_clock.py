@@ -1,4 +1,4 @@
-"""Exercise the real kernel timer, timestamp, PCM write and archive path."""
+"""Exercise the native monotonic timer, PCM write and archive path."""
 import hashlib
 import io
 import os
@@ -14,24 +14,24 @@ from unittest import mock
 import wave
 
 from file_sink import ClockedFile, FileSink, PERIOD_NS, ZERO, consume, empty_result
-from kernel_clock import PeriodQueue
+from native_clock import PeriodQueue
 
 
 LIBRARY = os.environ.get('ENCODAUREX_TEST_CLOCK_LIBRARY')
 
 
 @unittest.skipUnless(LIBRARY, 'supply a built Linux clock using ENCODAUREX_TEST_CLOCK_LIBRARY')
-class KernelClockTests(unittest.TestCase):
+class NativeClockTests(unittest.TestCase):
     def test_delayed_collection_and_late_submission(self):
         with tempfile.TemporaryFile() as output:
-            clock = PeriodQueue(LIBRARY, output.fileno())
+            clock = PeriodQueue(LIBRARY, output.fileno(), lead_ms=5)
             try:
                 self.assertEqual(clock.capacity, 25)
                 start = time.monotonic_ns() + 40_000_000
                 chunks = [bytes([index]) * 8 for index in range(clock.capacity)]
                 for index, pcm in enumerate(chunks):
                     clock.put(start + index * PERIOD_NS, index * 8, pcm)
-                # The writer is in the kernel while the collector sleeps.
+                # The writer is in a separate native thread while the collector sleeps.
                 time.sleep(.5)
                 before_collecting = time.monotonic_ns()
                 self.assertEqual(output.read(), b''.join(chunks))
@@ -49,16 +49,31 @@ class KernelClockTests(unittest.TestCase):
             finally:
                 clock.close()
 
-    @unittest.skipUnless(shutil.which('cc'), 'clock-step injection requires a C compiler')
-    def test_invalid_wall_stamps_use_verified_monotonic_completion(self):
+    @unittest.skipUnless(shutil.which('cc'), 'write return injection requires a C compiler')
+    def test_late_or_short_write_is_never_counted_as_on_time(self):
         here = Path(__file__).resolve().parent
         with tempfile.TemporaryDirectory() as tmp:
-            shim = str(Path(tmp) / 'shift.so')
-            subprocess.run(['cc', '-fPIC', '-shared', str(here/'test_clock_step.c'), '-ldl',
+            shim = str(Path(tmp) / 'write.so')
+            subprocess.run(['cc', '-fPIC', '-shared', str(here/'test_clock_write.c'), '-ldl',
                             '-o', shim], check=True)
             env = dict(os.environ, LD_PRELOAD=shim, ENCODAUREX_TEST_CLOCK_LIBRARY=str(Path(LIBRARY).resolve()))
-            subprocess.run([sys.executable, '-c', 'from test_kernel_clock import check_step; check_step()'],
+            subprocess.run([sys.executable, '-c', 'from test_native_clock import check_write; check_write()'],
                            cwd=here, env=env, check=True, timeout=8)
+
+    def test_only_the_writer_inherits_the_selected_cpu(self):
+        allowed = os.sched_getaffinity(0)
+        if len(allowed) < 2:
+            self.skipTest('requires two allowed CPUs')
+        threads = Path('/proc/self/task')
+        with tempfile.TemporaryFile() as output:
+            before = set(threads.iterdir())
+            clock = PeriodQueue(LIBRARY, output.fileno(), cpu=min(allowed))
+            try:
+                worker, = set(threads.iterdir()) - before
+                self.assertEqual(os.sched_getaffinity(int(worker.name)), {min(allowed)})
+                self.assertEqual(os.sched_getaffinity(0), allowed)
+            finally:
+                clock.close()
 
     def test_failed_write_and_close_with_outstanding_work(self):
         with open(os.devnull, 'rb') as readonly:
@@ -72,7 +87,7 @@ class KernelClockTests(unittest.TestCase):
             finally:
                 clock.close()
         with tempfile.TemporaryFile() as output:
-            clock = PeriodQueue(LIBRARY, output.fileno())
+            clock = PeriodQueue(LIBRARY, output.fileno(), lead_ms=5)
             clock.put(time.monotonic_ns() + 4 * PERIOD_NS, 0, b'abcd')
             clock.close()
             self.assertEqual(output.read(), b'abcd')
@@ -130,44 +145,22 @@ class KernelClockTests(unittest.TestCase):
             self.assertEqual(result['digest'], hashlib.sha256(pcm).hexdigest())
 
 
-def check_step():
-    # All four kernel operations really execute for each period.
-    result = empty_result()
-    archive = io.BytesIO()
-    ring = mock.Mock()
-    pcm = bytes(range(256)) * 30
-    ring.take.side_effect = [(True, (0, pcm, False)), (True, None)]
-    storage = ClockedFile(mock.Mock(writeframesraw=archive.write), result)
-    clock = PeriodQueue(LIBRARY, storage.fd)
-    take = clock.take
-    def shifted_take():
-        if clock.collected == 0:
-            time.sleep(.12)
-        with mock.patch.dict(os.environ, CROSS9_TEST_SHIFT='1'):
-            return take()
-    try:
-        with mock.patch.object(clock, 'take', shifted_take):
-            consume(storage, ring, threading.Event(), mock.Mock(), mock.Mock(), .03, False, 0,
-                    result, hashlib.sha256(), clock)
-        assert result['monotonic_observation_periods'] == result['periods'] == 4
-        assert result['late_writes'] == 4 and result['max_write_late_ns'] > PERIOD_NS
-        assert result['max_write_ns'] == result['max_write_late_ns']
-        # Two steps can restore the old offset. Invalidate every previously
-        # queued marker despite the before and after calibrations agreeing.
-        timer = next(f.name for f in Path('/proc/self/fd').iterdir()
-                     if f.exists() and os.readlink(f) == 'anon_inode:[timerfd]')
-        deadline = time.monotonic_ns() + 3 * PERIOD_NS
-        for i in range(2):
-            clock.put(deadline + i * PERIOD_NS, len(pcm) + 4*i, b'1234')
-        with mock.patch.dict(os.environ, CROSS9_TEST_CANCELED_FD=timer):
-            clock.take()
-        assert clock.used_observation
-        clock.take()
-        assert clock.used_observation
-        clock.put(time.monotonic_ns() + 2 * PERIOD_NS, len(pcm)+8, b'5678')
-        clock.take()
-        assert not clock.used_observation
-    finally:
-        clock.close()
-        storage.close()
-    assert archive.getvalue() == pcm
+def check_write():
+    for mode in ('slow', 'short'):
+        with tempfile.TemporaryFile() as output:
+            fd = output.fileno()
+            clock = PeriodQueue(LIBRARY, fd)
+            try:
+                with mock.patch.dict(os.environ, CROSS9_TEST_WRITE_FD=str(fd), CROSS9_TEST_WRITE_MODE=mode):
+                    start = time.monotonic_ns() + 2 * PERIOD_NS
+                    clock.put(start, 0, b'abcd')
+                    if mode == 'short':
+                        with unittest.TestCase().assertRaises(OSError):
+                            clock.take()
+                        assert os.pread(fd, 4, 0) == b'abc'
+                    else:
+                        wake, accepted = clock.take()
+                        assert wake >= start and accepted - wake >= 3 * PERIOD_NS
+                        assert os.pread(fd, 4, 0) == b'abcd'
+            finally:
+                clock.close()

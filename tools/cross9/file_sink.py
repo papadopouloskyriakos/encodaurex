@@ -13,7 +13,7 @@ import threading
 import time
 import wave
 
-from kernel_clock import PeriodQueue
+from native_clock import PeriodQueue
 
 RATE = 48000
 PERIOD = 480
@@ -24,7 +24,7 @@ ZERO = bytes(PERIOD * FRAME_BYTES)
 
 def empty_result():
     return dict(played=0, gaps=0, holds=0, hold_events=0, first=None, drained=None,
-                periods=0, monotonic_observation_periods=0, late_wakeups=0, late_writes=0, max_wakeup_ns=0,
+                periods=0, late_wakeups=0, late_writes=0, max_wakeup_ns=0,
                 max_write_late_ns=0, max_write_ns=0, worst_write_frame=None, late_examples=[],
                 sync_s=None, clock_thread_cpu_s=0., finalized=False, clock_output=None, archive_blocks=0,
                 archive_bytes=0, max_archive_write_s=0., max_archive_lag_s=0.,
@@ -103,7 +103,7 @@ def wait_for_period(deadline, lead_ns):
     return now
 
 
-def consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, lead_ns, result, digest, kernel=None):
+def consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, lead_ns, result, digest, writer=None):
     while not abort.is_set():
         ready, item = ring.take(.05)
         if ready:
@@ -117,29 +117,28 @@ def consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, lead_ns, 
     first = time.monotonic_ns() + round(reserve * 1e9)
     if not fast:
         reserve_until.value = first / 1e9
-        ahead = kernel.capacity * PERIOD_NS if kernel else 0
+        ahead = writer.capacity * PERIOD_NS if writer else 0
         if abort.wait(max(0., (first - time.monotonic_ns() - ahead) / 1e9)):
             return
     cpu_start = time.thread_time()
-    if kernel is None:
+    if writer is None:
         first = time.monotonic_ns()
         result['first'] = first / 10**9
     pos = submitted = 0
     hold_start = None
     pending = deque()
 
-    def account(chunk, kind, start_frame, deadline, wake, accepted, observed=False):
+    def account(chunk, kind, start_frame, deadline, wake, accepted):
         if not fast:
             wake_late = wake - deadline
             write_late = accepted - deadline
             result['periods'] += 1
-            result['monotonic_observation_periods'] += observed
-            write_span = write_late if observed else accepted - wake
+            write_span = accepted - wake
             result['late_wakeups'] += wake_late > PERIOD_NS
             result['late_writes'] += write_late > PERIOD_NS
             if write_late > PERIOD_NS and len(result['late_examples']) < 12:
                 result['late_examples'].append(dict(frame=start_frame, wake_ns=wake_late,
-                                                    write_ns=None if observed else write_span,
+                                                    write_ns=write_span,
                                                     completion_late_ns=write_late))
             result['max_wakeup_ns'] = max(result['max_wakeup_ns'], wake_late)
             result['max_write_ns'] = max(result['max_write_ns'], write_span)
@@ -151,11 +150,11 @@ def consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, lead_ns, 
         heartbeat.value = accepted / 1e9
 
     def collect():
-        wake, accepted = kernel.take()
+        wake, accepted = writer.take()
         chunk, kind, start_frame, deadline, block = pending.popleft()
         if start_frame == 0:
             result['first'] = accepted / 1e9
-        account(chunk, kind, start_frame, deadline, wake, accepted, kernel.used_observation)
+        account(chunk, kind, start_frame, deadline, wake, accepted)
         if block is not None:
             wav.blocks.put((*block, accepted / 1e9))
 
@@ -166,8 +165,8 @@ def consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, lead_ns, 
     while not abort.is_set():
         deadline = first + submitted * 10**9 // RATE
         if pos == len(pcm):
-            # A queued kernel period must not force a premature hold decision.
-            timeout = max(0., (deadline-time.monotonic_ns()) / 1e9) if kernel else 0
+            # A queued period must not force a premature hold decision.
+            timeout = max(0., (deadline-time.monotonic_ns()) / 1e9) if writer else 0
             ready, item = ring.take(.05 if fast else timeout)
             if ready:
                 if hold_start is not None:
@@ -187,11 +186,11 @@ def consume(wav, ring, abort, heartbeat, reserve_until, reserve, fast, lead_ns, 
         kind = 'holds' if hold_start is not None else 'gaps' if gap else 'played'
         if hold_start is None:
             pos += len(chunk)
-        if kernel:
-            if len(pending) == kernel.capacity:
+        if writer:
+            if len(pending) == writer.capacity:
                 collect()
             offset, block = wav.reserve_period(len(chunk), drain)
-            kernel.put(deadline, offset, chunk)
+            writer.put(deadline, offset, chunk)
             pending.append((chunk, kind, submitted, deadline, block))
         else:
             wake = None if fast else wait_for_period(deadline, lead_ns)
@@ -328,25 +327,25 @@ def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu
                 wav.setparams((2, 2, RATE, 0, 'NONE', 'not compressed'))
                 staged = None if fast or not hasattr(os, 'memfd_create') else ClockedFile(wav, result)
                 result['clock_output'] = 'bounded-memory-file' if staged else 'direct-wav'
-                kernel = None
+                writer = None
                 try:
-                    if cpu is not None:
+                    if cpu is not None and not clock_library:
                         os.sched_setaffinity(0, {cpu})
                     if clock_library:
                         if not staged:
-                            raise ValueError('kernel clock requires a Linux PCM memory file')
-                        kernel = PeriodQueue(clock_library, staged.fd)
-                        result['kernel_window_periods'] = kernel.capacity
+                            raise ValueError('native clock requires a Linux PCM memory file')
+                        writer = PeriodQueue(clock_library, staged.fd, lead_ns // 1_000_000, cpu)
+                        result['writer_window_periods'] = writer.capacity
                     consume(staged or wav, ring, abort, heartbeat, reserve_until, reserve, fast, lead_ns,
-                            result, digest, kernel)
+                            result, digest, writer)
                 except Exception:
-                    if kernel:
-                        # Discard the unsealed tail after a failed kernel operation.
+                    if writer:
+                        # Discard the unsealed tail after a failed writer operation.
                         staged.used = 0
                     raise
                 finally:
-                    if kernel:
-                        kernel.close()
+                    if writer:
+                        result['clock_thread_cpu_s'] = writer.close()
                     if staged:
                         staged.close()
                 frames = result['played'] + result['gaps'] + result['holds']

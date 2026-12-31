@@ -93,8 +93,7 @@ def main():
     events = json.loads((args.pcm/'events.json').read_text())
     start = next((e['since_start_s'] for e in events if e['event']=='start'), None)
     report = dict(edition=rx['edition'], paced_input=args.paced, source_complete=complete,
-                  clock_driver=play.get('clock_driver'), kernel_window_periods=play.get('kernel_window_periods'),
-                  monotonic_observation_periods=play.get('monotonic_observation_periods'),
+                  clock_driver=play.get('clock_driver'), writer_window_periods=play.get('writer_window_periods'),
                   full_pcm_within_four_counts=whole_audio,
                   gap_free_pcm=continuous if args.paced else None,
                   continuous_at_tape_speed=qualified if args.paced else None,
