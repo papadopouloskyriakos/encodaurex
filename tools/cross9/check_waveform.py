@@ -6,7 +6,6 @@ import time
 from pathlib import Path
 
 import stream
-from cross_outer import decode_block
 from dsp import np
 from scipy.io import wavfile
 
@@ -99,7 +98,7 @@ def compare(jobs, edition, first):
         if sum(map(len, observed)) < required:
             collect(jobs, method, observed, candidate=label=='candidate')
         packets = {20*g+i: data for g, rows in enumerate(observed) for i, data in rows.items()}
-        decoded = decode_block(packets, edition, first, len(jobs))
+        decoded = stream.checked_block(packets, edition, first, len(jobs))
         results.append((dict(method=label, checked=len(packets), spare=len(packets)-required,
                              wall_s=time.monotonic()-start, cpu_s=time.process_time()-cpu), decoded))
     return results

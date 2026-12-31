@@ -44,13 +44,14 @@ class CheckedBlockTests(unittest.TestCase):
         self.assertEqual(len(self.check(direct)), len(self.expected) - 1)
 
     def test_wrong_slot_identity_source_crc_and_contradictory_parity(self):
-        with self.assertRaisesRegex(ValueError, 'outside outer block'):
-            self.check({**self.packets, self.depth * physical.N: self.packets[0]})
-        with self.assertRaisesRegex(ValueError, 'identity or CRC'):
-            self.check({**self.packets, 0: self.packets[1]})
+        cases = [
+            ('outside outer block', self.depth * physical.N, self.packets[0]),
+            ('identity or CRC', 0, self.packets[1]),
+        ]
         for slot, message in ((0, 'source CRC'), (physical.K, 'parity inconsistent')):
             body = bytearray(self.packets[slot][:-4])
             body[10] ^= 1
-            packet = bytes(body) + physical.crc(body)
-            with self.subTest(slot=slot), self.assertRaisesRegex(ValueError, message):
-                self.check({**self.packets, slot: packet})
+            cases.append((message, slot, bytes(body) + physical.crc(body)))
+        for message, slot, packet in cases:
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                checked_block({**self.packets, slot: packet}, self.edition, self.first, self.depth)

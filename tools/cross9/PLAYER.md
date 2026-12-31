@@ -26,6 +26,8 @@ The decoder publishes complete PCM segments to a bounded shared queue. An indepe
 
 The receipt records both wakeup lateness and elapsed time from the scheduled start of a period until its complete PCM write returns. The limit is 10 ms for each. The optional `--clock-lead-ms` setting accepts 0 through 10 ms. At one full period of lead the clock stays runnable between consecutive writes. A positive value trades writer CPU time for wakeup margin while keeping the original 48 kHz schedule. The receipt records writer thread CPU time. It also records the slowest archive write, the longest delay from sealing a block to its WAV write returning, and the time to sync the finalized WAV. These measurements describe software playback. The [joined replay procedure](README.md#replay-a-whole-side) grades the saved WAV against the programme reference.
 
+With `--clock-library`, the Linux writer queues 10 ms periods in advance. A local datagram before and after each memory-file write gives a kernel timestamp even if the collector wakes up late. The receipt uses the later timestamp to bound write completion and rejects a discontinuous wall-clock change. The kernel clock requires paced output and zero userspace wake lead. Pass the same library to the CLI test below to include a paced final-segment comparison.
+
 To repeat the terminal, timeout, gap and restart tests, use a complete checked group directory, its original event log and the prepared model.
 
 ```sh

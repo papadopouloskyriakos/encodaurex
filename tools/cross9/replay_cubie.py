@@ -45,6 +45,8 @@ def main():
     p.add_argument('out', type=Path, help='new evidence directory')
     p.add_argument('--edition', required=True, type=int)
     p.add_argument('--model', required=True, type=Path)
+    p.add_argument('--clock-library', type=Path,
+                   default=Path(__file__).resolve().with_name('libencodaurex-cross9-clock.so'))
     p.add_argument('--start-frame', default=0, type=int)
     p.add_argument('--stop-frame', type=int)
     args = p.parse_args()
@@ -52,6 +54,8 @@ def main():
         p.error('this supervisor requires the qualified Cubie A7Z')
     if not args.wav.is_file() or not args.model.is_dir():
         p.error('expected an archived WAV and a prepared model directory')
+    if not args.clock_library.is_file():
+        p.error('the Cubie profile requires the built Cross9 kernel clock library')
     if not set(range(8)).issubset(os.sched_getaffinity(0)):
         p.error('the file replay profile requires all eight CPUs')
     if args.start_frame < 0 or (args.stop_frame is not None and args.stop_frame <= args.start_frame):
@@ -61,14 +65,14 @@ def main():
     base = Path(__file__).resolve().parent
     groups = args.out/'groups'
     common = ['--edition', str(args.edition)]
-    rx = ['taskset', '-c', '0-4,7', sys.executable, str(base/'stream.py'), str(args.wav), str(groups),
+    rx = ['taskset', '-c', '0-5,7', sys.executable, str(base/'stream.py'), str(args.wav), str(groups),
           *common, '--workers', '6', '--coordinator-cpu', '7', '--share-coordinator',
           '--paced', '--start-frame', str(args.start_frame)]
     if args.stop_frame is not None:
         rx += ['--stop-frame', str(args.stop_frame)]
     music = ['taskset', '-c', '6,7', sys.executable, str(base/'play.py'), *common, '--blocks', str(groups),
              '--out', str(args.out/'pcm'), '--model', str(args.model), '--threads', '2',
-             '--sink-cpu', '5', '--clock-lead-ms', '10', '--slots', '40', '--reserve', '24']
+             '--sink-cpu', '5', '--clock-library', str(args.clock_library), '--slots', '40', '--reserve', '24']
     env = dict(os.environ, OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1', MKL_NUM_THREADS='1')
     children = []
     samples = peak = skin = 0
