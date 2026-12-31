@@ -49,6 +49,34 @@ class FileClockTests(unittest.TestCase):
             with wave.open(str(path)) as wav:
                 self.assertEqual(wav.readframes(wav.getnframes()), pcm)
 
+    @unittest.skipUnless(hasattr(os, 'memfd_create'), 'Linux memory file')
+    def test_hold_crosses_archive_boundary_and_resumes_at_the_right_frame(self):
+        # One stereo frame remains in the first storage block when the first hold arrives.
+        first = b'\x13\x00' * (2 * (25 * PERIOD - 1))
+        last = b'\x09\x00' * 34
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'hold.wav'
+            sink = FileSink(path, 0, 2, len(first)//4, False, 3)
+            try:
+                sink.submit((0, first, False))
+                deadline = time.monotonic() + 3
+                while not path.exists() or path.stat().st_size < 44 + ClockedFile.block_size:
+                    self.assertLess(time.monotonic(), deadline)
+                    time.sleep(.005)
+                sink.submit((1, last, False))
+                sink.submit(None)
+                sink.finish()
+            finally:
+                sink.close()
+            result = sink.result
+            self.assertGreaterEqual(result['holds'], PERIOD)
+            self.assertEqual(result['events'], [dict(event='hold', after=0, output_frame=len(first)//4,
+                                                    frames=result['holds'])])
+            expected = first + bytes(4 * result['holds']) + last
+            self.assertEqual(result['archive_bytes'], len(expected))
+            with wave.open(str(path)) as wav:
+                self.assertEqual(wav.readframes(wav.getnframes()), expected)
+
     @unittest.skipUnless(hasattr(os, 'pidfd_open'), 'requires Linux pidfds')
     def test_writer_exits_if_standalone_player_disappears(self):
         script = ("import sys, time\n"
