@@ -1,0 +1,102 @@
+"""Exercise output deadlines, bounded storage, and persisted samples."""
+import hashlib
+import io
+import os
+from pathlib import Path
+import signal
+import tempfile
+import threading
+import time
+import unittest
+from unittest import mock
+import wave
+
+from file_sink import ClockedFile, FileSink, PERIOD, ZERO, clock_deadlines_met, empty_result
+
+
+class FileClockTests(unittest.TestCase):
+    def test_paused_clock_counts_misses_and_preserves_pcm(self):
+        pcm = bytes(range(256)) * 450
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'output.wav'
+            sink = FileSink(path, 0, 2, len(pcm)//4, False, 3)
+            try:
+                started = sink.heartbeat.value
+                sink.submit((0, pcm, False))
+                sink.submit(None)
+                deadline = time.monotonic() + 3
+                while sink.heartbeat.value == started:
+                    self.assertLess(time.monotonic(), deadline)
+                    time.sleep(.002)
+                os.kill(sink.process.pid, signal.SIGSTOP)
+                try:
+                    time.sleep(.09)
+                finally:
+                    os.kill(sink.process.pid, signal.SIGCONT)
+                sink.finish()
+            finally:
+                sink.close()
+            result = sink.result
+            self.assertGreater(result['late_wakeups'], 0)
+            self.assertGreaterEqual(result['late_writes'], result['late_wakeups'])
+            self.assertEqual(result['periods'], 60)
+            self.assertEqual(result['holds'], 0)
+            self.assertIsNotNone(result['sync_s'])
+            self.assertEqual(result['digest'], hashlib.sha256(pcm).hexdigest())
+            with wave.open(str(path)) as wav:
+                self.assertEqual(wav.readframes(wav.getnframes()), pcm)
+
+    def test_write_deadline_is_independent_of_wakeup(self):
+        receipt = dict(mode='clocked-software-sink', first_play_s=1., received_music_frames=PERIOD+1,
+                       missing_source_frames=0, hold_frames=0, file_finalized=True, file_sync_s=.1,
+                       period_frames=PERIOD, clock_periods=2, wakeups_over_one_period=0,
+                       writes_over_one_period=0, max_clock_wakeup_late_s=.0001, max_clock_write_late_s=.01)
+        self.assertTrue(clock_deadlines_met(receipt))
+        for changes in [dict(writes_over_one_period=1), dict(max_clock_write_late_s=.010000001),
+                        dict(clock_periods=1), dict(period_frames=PERIOD*2), dict(file_finalized=False)]:
+            self.assertFalse(clock_deadlines_met(receipt | changes))
+        del receipt['writes_over_one_period']
+        self.assertIsNone(clock_deadlines_met(receipt))
+
+    @unittest.skipUnless(hasattr(os, 'memfd_create'), 'Linux memory file')
+    def test_stalled_archive_applies_backpressure_before_reusing_storage(self):
+        entered = threading.Event()
+        release = threading.Event()
+        archived = io.BytesIO()
+
+        def archive(pcm):
+            entered.set()
+            if not release.wait(2):
+                raise TimeoutError('test archive was not released')
+            archived.write(pcm)
+
+        result = empty_result()
+        with mock.patch.object(ClockedFile, 'slots', 2), mock.patch.object(ClockedFile, 'block_size', len(ZERO)):
+            sink = ClockedFile(mock.Mock(writeframesraw=archive), result)
+            chunks = [b'a' * len(ZERO), b'b' * len(ZERO), b'c' * 8]
+            writer = threading.Thread(target=sink.writeframesraw, args=(chunks[-1],))
+            try:
+                for chunk in chunks[:2]:
+                    sink.writeframesraw(chunk)
+                self.assertTrue(entered.wait(1))
+                writer.start()
+                writer.join(.05)
+                self.assertTrue(writer.is_alive())
+            finally:
+                release.set()
+                writer.join(2)
+                sink.close()
+            self.assertEqual(archived.getvalue(), b''.join(chunks))
+            self.assertEqual(result['archive_bytes'], sum(map(len, chunks)))
+
+    @unittest.skipUnless(hasattr(os, 'memfd_create'), 'Linux memory file')
+    def test_storage_error_reaches_clock_and_finalization(self):
+        writer = mock.Mock()
+        writer.writeframesraw.side_effect = OSError('archive full')
+        with mock.patch.object(ClockedFile, 'slots', 1), mock.patch.object(ClockedFile, 'block_size', len(ZERO)):
+            sink = ClockedFile(writer, empty_result())
+            sink.writeframesraw(ZERO)
+            with self.assertRaisesRegex(OSError, 'archive full'):
+                sink.writeframesraw(ZERO)
+            with self.assertRaisesRegex(OSError, 'archive full'):
+                sink.close()

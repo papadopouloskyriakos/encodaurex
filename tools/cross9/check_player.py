@@ -141,7 +141,7 @@ def main():
                 child.kill()
     # Give the production file writer a real pipe with an open, stalled reader.
     # The player still uses its production decoder, submit loop and drain path.
-    for name, fence in [('blocked-submit', -1), ('blocked-drain', 1752)]:
+    for name, fence in [('blocked-submit', -1), ('blocked-drain', 1752), ('blocked-clocked-drain', 1752)]:
         fifo = a.out/(name+'.fifo')
         os.mkfifo(fifo)
         fd = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)
@@ -156,6 +156,9 @@ def main():
                   "sys.argv = sys.argv[1:2] + sys.argv[3:]\n"
                   "raise SystemExit(play.main())\n")
         cmd = command(name, fence)
+        if name == 'blocked-clocked-drain':
+            cmd.remove('--fast')
+            cmd.extend(['--reserve', '0'])
         try:
             with (a.out/(name+'.log')).open('xb') as log:
                 child = subprocess.run([cmd[0], '-c', script, cmd[1], str(fifo), *cmd[2:],

@@ -4,8 +4,8 @@ import hashlib
 import io
 import multiprocessing as mp
 import os
-import queue
 from pathlib import Path
+import queue
 import stat
 import sys
 import threading
@@ -52,7 +52,8 @@ class SegmentRing:
         self.gaps = ctx.RawArray(ctypes.c_bool, slots)
         self.free = ctx.Semaphore(slots)
         self.ready = ctx.Semaphore(0)
-        self.read = self.written = 0
+        self.taken = ctx.RawValue(ctypes.c_uint64, 0)
+        self.written = self.peak_slots = 0
 
     def put(self, item, timeout):
         if not self.free.acquire(timeout=timeout):
@@ -69,20 +70,21 @@ class SegmentRing:
             self.indices[slot], self.gaps[slot] = index, gap
         self.lengths[slot] = size
         self.written += 1
+        self.peak_slots = max(self.peak_slots, self.written - self.taken.value)
         self.ready.release()
         return True
 
     def take(self, timeout):
         if not self.ready.acquire(timeout=timeout):
             return False, None
-        slot = self.read % self.slots
+        slot = self.taken.value % self.slots
         size = self.lengths[slot]
         item = None
         if size:
             offset = slot * self.size
             pcm = bytes(memoryview(self.pcm).cast('B')[offset:offset+size])
             item = self.indices[slot], pcm, self.gaps[slot]
-        self.read += 1
+        self.taken.value += 1
         self.free.release()
         return True, item
 
@@ -245,12 +247,18 @@ class ClockedFile:
             os.close(self.fd)
 
 
+def exit_with_parent():
+    # A signalled standalone player cannot join its writer or unblock a stuck archive.
+    mp.parent_process().join()
+    os._exit(1)
+
+
 def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu, reply):
     result = empty_result()
     digest = hashlib.sha256()
     error = None
     try:
-        # FileIO submits each period to the kernel before the acceptance timestamp.
+        threading.Thread(target=exit_with_parent, daemon=True).start()
         with OutputFile(path, 'wb') as output:
             with wave.open(output, 'wb') as wav:
                 wav.setparams((2, 2, RATE, 0, 'NONE', 'not compressed'))
@@ -263,7 +271,8 @@ def write_output(path, ring, abort, heartbeat, reserve_until, reserve, fast, cpu
                 finally:
                     if staged:
                         staged.close()
-                if staged and result['archive_bytes'] != FRAME_BYTES * (result['played'] + result['gaps'] + result['holds']):
+                frames = result['played'] + result['gaps'] + result['holds']
+                if staged and result['archive_bytes'] != FRAME_BYTES * frames:
                     raise OSError('archived PCM length disagrees with the output clock')
             if stat.S_ISREG(os.fstat(output.fileno()).st_mode):
                 started = time.monotonic()
@@ -287,7 +296,6 @@ class FileSink:
         self.reserve_until = ctx.RawValue(ctypes.c_double, 0.)
         self.result = empty_result()
         self.error = None
-        self.peak_slots = 0
         self.timeout = timeout
         self.reply, sender = ctx.Pipe(duplex=False)
         self.process = ctx.Process(target=write_output, daemon=True,
@@ -322,7 +330,6 @@ class FileSink:
             if self.reply.closed:
                 raise RuntimeError('file sink closed before submission')
             if self.ring.put(item, .05):
-                self.peak_slots = max(self.peak_slots, self.ring.ready.get_value())
                 return
 
     def finish(self):
