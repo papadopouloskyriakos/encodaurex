@@ -1,22 +1,17 @@
 #!/usr/bin/env python3
 """Play the verified five-layer source rows emitted by stream.py on a bounded clock."""
 import argparse
-import hashlib
 import json
 import math
 import os
 from pathlib import Path
-import queue
 import select
 import sys
-import threading
 import time
-import wave
 
+from file_sink import FileSink, PERIOD
 from music import Decoder, GROUPS, Programme, RATE, ROW_BYTES, SOURCE_PER_GROUP, STRIDE, require
 
-PERIOD = 480
-ZERO = bytes(PERIOD * 4)
 CONTROLS = list(range(60000, 60019))
 
 
@@ -26,6 +21,7 @@ def records(fd, sink, timeout):
     while True:
         deadline = time.monotonic() + timeout
         while b'\n' not in buf:
+            sink.poll()
             if sink.error:
                 raise sink.error
             left = deadline - time.monotonic()
@@ -67,125 +63,6 @@ def integrity_errors(final, prog, controls, roles):
     return errors
 
 
-class Sink(threading.Thread):
-    """One consumer clock, with explicit zero holds when verified PCM runs out."""
-    def __init__(self, directory, reserve, slots, records, fast, timeout):
-        super().__init__(daemon=True)
-        self.directory, self.reserve, self.records = directory, reserve, records
-        self.fast, self.timeout = fast, timeout
-        self.queue = queue.Queue(slots)
-        self.error = None
-        self.aborting = threading.Event()
-        self.holds = self.gaps = self.played = self.hold_events = self.late_periods = 0
-        self.peak_slots = self.peak_wakeup_late = 0
-        self.first = self.drained = None
-        self.hash = hashlib.sha256()
-        self.last_progress = time.monotonic()
-        self.reserve_until = 0.
-
-    def check_progress(self, started):
-        if self.error:
-            raise self.error
-        if time.monotonic() - max(started, self.last_progress, self.reserve_until) >= self.timeout:
-            raise TimeoutError('timed out waiting for file sink')
-
-    def submit(self, item):
-        started = time.monotonic()
-        while True:
-            self.check_progress(started)
-            try:
-                self.queue.put(item, timeout=.05)
-                self.peak_slots = max(self.peak_slots, self.queue.qsize())
-                return
-            except queue.Full:
-                pass
-
-    def finish(self):
-        started = time.monotonic()
-        while self.is_alive():
-            self.check_progress(started)
-            self.join(.05)
-        if self.error:
-            raise self.error
-
-    def run(self):
-        try:
-            with wave.open(str(self.directory/'accepted.wav'), 'wb') as wav:
-                wav.setparams((2, 2, RATE, 0, 'NONE', 'not compressed'))
-                self.consume(wav)
-        except Exception as error:
-            self.error = error
-
-    def consume(self, wav):
-        while not self.aborting.is_set():
-            try:
-                item = self.queue.get(timeout=.1)
-                break
-            except queue.Empty:
-                continue
-        else:
-            return
-        if item is None:
-            self.drained = time.monotonic()
-            return
-        index, pcm, gap = item
-        if not self.fast:
-            self.reserve_until = time.monotonic() + self.reserve
-            if self.aborting.wait(self.reserve):
-                return
-        self.first = time.monotonic()
-        pos = 0
-        hold_start = None
-        submitted = 0
-        while not self.aborting.is_set():
-            if pos == len(pcm):
-                try:
-                    item = self.queue.get_nowait() if not self.fast else self.queue.get(timeout=.1)
-                    if hold_start is not None:
-                        self.records.append(dict(event='hold', after=index, output_frame=hold_start,
-                                                 frames=submitted-hold_start))
-                        hold_start = None
-                    if item is None:
-                        break
-                    index, pcm, gap = item
-                    pos = 0
-                except queue.Empty:
-                    if self.fast:
-                        continue
-                    if hold_start is None:
-                        hold_start = submitted
-                        self.hold_events += 1
-            if pos < len(pcm):
-                chunk = pcm[pos:pos+PERIOD*4]
-                pos += len(chunk)
-            else:
-                chunk = ZERO
-            if not self.fast:
-                deadline = self.first + submitted/RATE
-                remaining = deadline - time.monotonic()
-                if remaining > 0:
-                    time.sleep(remaining)
-                late = time.monotonic() - deadline
-                self.peak_wakeup_late = max(self.peak_wakeup_late, late)
-                self.late_periods += late > PERIOD/RATE
-            wav.writeframesraw(chunk)
-            self.hash.update(chunk)
-            if hold_start is not None:
-                self.holds += len(chunk)//4
-            elif gap:
-                self.gaps += len(chunk)//4
-            else:
-                self.played += len(chunk)//4
-            self.last_progress = time.monotonic()
-            submitted += len(chunk)//4
-        if hold_start is not None:
-            self.records.append(dict(event='hold', after=index, output_frame=hold_start,
-                                     frames=submitted-hold_start))
-        if not self.fast:
-            self.aborting.wait(max(0, self.first + submitted/RATE - time.monotonic()))
-        self.drained = time.monotonic()
-
-
 def run(args):
     args.out.mkdir(mode=0o700)
     started = time.monotonic()
@@ -193,8 +70,7 @@ def run(args):
     setup = time.monotonic() - started
     prog = Programme(args.edition)
     events, timings, sources = [], [], []
-    sink = Sink(args.out, args.reserve, args.slots, events, args.fast, args.timeout)
-    sink.start()
+    sink = FileSink(args.out/'accepted.wav', args.reserve, args.slots, STRIDE, args.fast, args.timeout, args.sink_cpu)
     origin = time.monotonic()
     final = None
     fence = args.resume_after_segment
@@ -252,18 +128,19 @@ def run(args):
         (args.out/'failure.json').write_text(json.dumps(dict(error=problem, last_group=prog.gid-1,
                                                             segments=prog.segment))+'\n')
     finally:
-        sink.aborting.set()
-        sink.join(.25)
+        sink.close()
+    output = sink.result
+    events.extend(output['events'])
 
     errors = integrity_errors(final, prog, controls, roles)
     if problem:
         errors.insert(0, problem)
     protocol_complete = not errors
     expected = max(0, (prog.samples or 0) - (fence+1)*STRIDE)
-    if sink.played != expected or sink.gaps:
+    if output['played'] != expected or output['gaps']:
         errors.append('incomplete PCM coverage')
-    if sink.is_alive():
-        errors.append('file sink did not stop')
+    if not output['finalized']:
+        errors.append('file sink did not finalize output')
     complete = not errors
     def elapsed(stamp):
         return None if stamp is None else stamp-origin
@@ -279,13 +156,17 @@ def run(args):
                   peak_queued_segments=sink.peak_slots, startup_reserve_s=args.reserve,
                   omitted_by_restart_frames=min(prog.samples or 0, (fence+1)*STRIDE),
                   decoder_setup_s=setup, library=model.version, decoded_segments=len(timings),
-                  first_pcm_ready_s=elapsed(first_ready), first_play_s=elapsed(sink.first),
-                  drained_s=elapsed(sink.drained), hold_frames=sink.holds, hold_events=sink.hold_events,
-                  missing_source_frames=sink.gaps, received_music_frames=sink.played,
-                  max_clock_wakeup_late_s=sink.peak_wakeup_late,
-                  wakeups_over_one_period=sink.late_periods, period_frames=PERIOD,
+                  first_pcm_ready_s=elapsed(first_ready), first_play_s=elapsed(output['first']),
+                  drained_s=elapsed(output['drained']), hold_frames=output['holds'], hold_events=output['hold_events'],
+                  missing_source_frames=output['gaps'], received_music_frames=output['played'],
+                  max_clock_wakeup_late_s=output['max_wakeup_ns']/1e9,
+                  wakeups_over_one_period=output['late_wakeups'], period_frames=PERIOD,
+                  clock_periods=output['periods'], writes_over_one_period=output['late_writes'],
+                  max_clock_write_late_s=output['max_write_late_ns']/1e9,
+                  max_file_write_s=output['max_write_ns']/1e9, worst_write_frame=output['worst_write_frame'],
+                  file_sync_s=output['sync_s'], file_finalized=output['finalized'], sink_cpu=args.sink_cpu,
                   programme_pcm_gain=1., hardware_xruns=None, audio_hardware_opened=False,
-                  accepted_s16le_sha256=sink.hash.hexdigest(), controls=controls,
+                  accepted_s16le_sha256=output['digest'], controls=controls,
                   inference_total_s=sum(timings), inference_max_s=max(timings, default=None),
                   inference_median_s=sorted(timings)[len(timings)//2] if timings else None)
     (args.out/'events.json').write_text(json.dumps(events)+'\n')
@@ -304,6 +185,7 @@ def main():
     p.add_argument('--input', type=Path, help='JSONL file, default is live standard input')
     p.add_argument('--replay-from', type=int, help='pace archived releases from this ADC frame')
     p.add_argument('--threads', type=int, default=2)
+    p.add_argument('--sink-cpu', type=int, help='pin the independent file writer to this CPU')
     p.add_argument('--slots', type=int, default=24)
     p.add_argument('--reserve', type=float, default=8., help='startup seconds after first decoded PCM')
     p.add_argument('--timeout', type=float, default=180.)
