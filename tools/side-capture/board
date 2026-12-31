@@ -108,9 +108,15 @@ ctl() {
     amixer -q -c V3 cset "name=$1" "$2" &&
     [[ $(amixer -c V3 cget "name=$1" | sed -n 's/^  : values=//p') == "$2" ]]
 }
+matches_ticket() {
+    local -a lines=()
+    # The watchdog can unlink ready during renewal. Open and read each
+    # file once so an absent acknowledgement takes the normal failure path.
+    mapfile -t lines 2>/dev/null <"$1" || return 1
+    [[ ${#lines[@]} == 1 && ${lines[0]} == "$ticket" ]]
+}
 acknowledged() {
-    [[ -s $guard/armed && -s $guard/ready && $(<"$guard/armed") == "$ticket" &&
-       $(<"$guard/ready") == "$ticket" && $((SECONDS-issued)) -lt 34 ]]
+    matches_ticket "$guard/armed" && matches_ticket "$guard/ready" && ((SECONDS-issued < 34))
 }
 renew() {
     if [[ -n $ticket ]]; then acknowledged && reservation || fail guard-or-lease-lost; fi
@@ -122,7 +128,7 @@ renew() {
     fail guard-unacknowledged
 }
 restore() {
-    [[ -s $guard/armed && $(<"$guard/armed") == "$ticket" && $(<"$guard/boot") == "$(</proc/sys/kernel/random/boot_id)" ]] &&
+    matches_ticket "$guard/armed" && [[ $(<"$guard/boot") == "$(</proc/sys/kernel/random/boot_id)" ]] &&
     identity &&
     ctl 'Headphone Playback Volume' '0,0' &&
     ctl 'Left Output Mixer PCM Playback Switch' off &&
