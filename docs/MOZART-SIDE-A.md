@@ -52,7 +52,7 @@ Separate unpaced workhorse runs on the full read02 and read04 captures both reco
 
 ### File output deadlines on Cubie
 
-In a direct-to-eMMC test of 57 segments the slowest WAV write took 80.94 ms. Giving the file writer its own CPU still left 18 late writes. The revised player accepts each period into a preallocated memory file on CPU 5. A separate thread copies 250 ms blocks to eMMC and syncs the completed WAV. With the storage delay isolated, the full side still had one ordinary scheduler wakeup 10.449 ms late. The Cubie profile now wakes 3 ms early at ordinary priority and waits until the period start to write. Each period retains its original start time and 10 ms deadline, including when the archive fills its 16 seconds of storage.
+In a direct-to-eMMC test of 57 segments the slowest WAV write took 80.94 ms. Giving the file writer its own CPU still left 18 late writes. The revised player accepts each period into a preallocated memory file on CPU 5. A separate thread copies 250 ms blocks to eMMC and syncs the completed WAV. With the storage delay isolated, the full side still had one ordinary scheduler wakeup 10.449 ms late. The first dedicated file-clock profile woke 3 ms early at ordinary priority and waits until the period start to write. Each period retains its original start time and 10 ms deadline, including when the archive fills its 16 seconds of storage.
 
 | Machine | Periods | Late wakeups | Late completed writes | Worst wakeup (ms) | Worst completed write (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -67,9 +67,31 @@ A repeat through the installed operator command met all 177,790 write deadlines,
 
 Two ONNX inference threads on CPUs 6 and 7 eliminated the holds. With a 3 ms clock lead, one period still reached the file 16.475 ms after its scheduled start. Of that delay, 16.284 ms had elapsed before the clock woke up.
 
-The Cubie operator profile now keeps the ordinary-priority writer runnable on CPU 5 between consecutive 10 ms periods. It waits for each scheduled period start before writing its samples. On the full side all 173,591 complete writes met the limit. The slowest finished 8.922 ms after the scheduled start. The decoder delivered 1,754 segments with zero holds or missing frames. Peak sample error against the pre-write reference was 2 PCM16 counts. The clock used 1,725.9 CPU seconds over 1,735.9 s of programme. Peak board temperature was 77.3 °C. The receiver reached 44.819 s of sampled input lag against its 45 s cutoff. [Full-side measurements](results/mozart-output-clock.json)
+The earlier Cubie operator profile kept the ordinary-priority writer runnable on CPU 5 between consecutive 10 ms periods. It waits for each scheduled period start before writing its samples. On the full side all 173,591 complete writes met the limit. The slowest finished 8.922 ms after the scheduled start. The decoder delivered 1,754 segments with zero holds or missing frames. Peak sample error against the pre-write reference was 2 PCM16 counts. The clock used 1,725.9 CPU seconds over 1,735.9 s of programme. Peak board temperature was 77.3 °C. The receiver reached 44.819 s of sampled input lag against its 45 s cutoff. [Full-side measurements](results/mozart-output-clock.json)
 
 The development host repeated read04 with two inference threads and the same full-period clock lead. All 83,323,353 frames matched its earlier PCM with zero holds. It missed 419 of the 173,591 completed-write deadlines, with a worst time of 425.264 ms.
+
+### Receiver lag during full-side playback
+
+An installed repeat with two decoder threads reached the 45 s receiver cutoff after 6,130,880 correct bytes. Its last sampled lag was 47.466 s. All 160,380 output periods up to that point met their deadlines, and the player reported PARTIAL. The progressive receiver had been reconstructing every outer block even when every systematic source row had already passed its CRCs.
+
+On two archived reads the receiver checked all available parity directly on intact blocks and used the frozen reconstruction for erasures. Both paths agreed on all 18,156 source rows from each read. This avoided reconstruction on 100 of 122 blocks on read02 and 113 of 122 on read04. A fresh read04 waveform replay on the development host matched all 1,068 group files and all 6,681,408 source bytes.
+
+### Direct, timed PCM writes on Cubie
+
+The player queues up to 25 periods for a native thread on CPU 5. Its timer is set 1 ms before each period so it can wait for the original scheduled start. A standby thread on CPU 4 can claim the period 2 ms after its scheduled start. The first eligible thread to claim the next period writes it once with `pwrite` to a bounded memory file and samples the monotonic clock after the full write returns. A separate thread archives completed blocks to the WAV. The ordinary scheduling policy, 24 s startup reserve, 45 s receiver-lag cutoff and 10 ms completion deadline apply throughout.
+
+| Saved read04 replay | Source bytes | Late writes / periods | Worst completed write | Peak input lag | Inserted hold frames |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Previous installed player | 6,130,880 | 0 / 160,380 | 8.171 ms | 47.466 s | 0 |
+| Direct parity check only | 6,487,472 | 2 / 169,785 | 11.901 ms | 45.117 s | 0 |
+| Linked kernel writes | 6,681,408 | 4 / 173,591 | 14.331 ms | 16.364 s | 0 |
+| Linked kernel writes with a reserved core | 6,681,408 | 17 / 173,591 | 17.821 ms | 24.138 s | 0 |
+| Single native writer on Cubie | 6,681,408 | 26 / 173,591 | 13.685 ms | 22.471 s | 0 |
+| Native writer with standby on Cubie | 6,681,408 | 0 / 173,591 | 4.756 ms | 20.712 s | 0 |
+| Native writer with standby on the development host | 6,681,408 | 19 / 173,591 | 50.387 ms | 0.530 s | 0 |
+
+The Cubie qualification recovered both END markers and all 1,754 music segments. All 83,323,353 stereo frames matched the earlier complete Cubie WAV byte for byte. The peak difference from the pre-write reference was 2 PCM16 counts. Decoded PCM was ready 6.668 s after the receiver observed START. The queue peaked at 35 segments. The standby wrote 1,399 periods. The two clock threads together used 179.8 CPU seconds over 1,735.9 seconds of programme. Both audio endpoints were closed at all 5,967 guard observations. [Full measurements](results/mozart-output-clock.json)
 
 ### Waveform tests on the weakest blocks
 
